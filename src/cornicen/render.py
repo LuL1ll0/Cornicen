@@ -17,6 +17,8 @@ from cornicen.sources.cvelist_gap import health_detail, iso_day
 
 
 _EOL = 'unsupported by the vendor — fixes unlikely; isolate or replace'
+_TRIAGE_LABEL = 'CISA forensic triage: '
+_TRIAGE_VALUES = ('Yes', 'No')
 
 _HEALTH_MESSAGES = {
     'acceptance': 'acceptance self-test failed',
@@ -130,7 +132,11 @@ def render(n: Notification) -> tuple[str, str, int, list[str]]:
         if kev.get('knownRansomwareCampaignUse') == 'Known':
             text += ' · known ransomware use'
         lines.append(text)
-        if 'correction' not in n.reasons and ('new match' in n.reasons or 'KEV added' in n.reasons):
+        eligible = 'correction' not in n.reasons and ('new match' in n.reasons or 'KEV added' in n.reasons)
+        if eligible:
+            triage = kev.get('forensicTriage')
+            if type(triage) is str and triage in _TRIAGE_VALUES:
+                lines.append(_TRIAGE_LABEL + triage)
             action = kev.get('requiredAction')
             if isinstance(action, str) and (cleaned := _clean_reason(action)):
                 lines.append('CISA required action: ' + cleaned)
