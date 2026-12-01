@@ -238,6 +238,9 @@ def _fixed_reason(error):
     return FixedDiagnostic("invalid value")
 
 
+WATCH_ID_PATTERN = r"[A-Za-z0-9._-]{1,64}"
+
+
 def _string(entry: dict, key: str) -> str:
     value = entry.get(key)
     if not isinstance(value, str) or not value.strip():
@@ -245,22 +248,14 @@ def _string(entry: dict, key: str) -> str:
     return value.strip()
 
 
-def _watch(entry: dict) -> Watch:
-    watch_id = _string(entry, "id")
-    if not re.fullmatch(r"[A-Za-z0-9._-]{1,64}", watch_id):
-        raise ValueError(FixedDiagnostic("id must match [A-Za-z0-9._-]{1,64}"))
-    name = _string(entry, "name")
-    version = _string(entry, "version")
-    try:
-        scheme = Scheme(entry.get("scheme"))
-    except (ValueError, TypeError):
-        raise ValueError(FixedDiagnostic("scheme must be semver, dotted, debian, opaque or python")) from None
-    osv = _osv_selectors(entry.get('osv', []))
+def validate_version(version, scheme, osv, *, point_only=False):
     # Opaque versions may contain spaces ("RomePI 1.0.0.G"); only operators make them a range.
     range_chars = r"[=<>!,~^]" if scheme == Scheme.OPAQUE else r"[=<>!,~^\s]"
     if scheme == Scheme.DEBIAN and osv:
         range_chars = r'[=<>!,^\s]'
     if re.search(range_chars, version):
+        if point_only:
+            raise ValueError(FixedDiagnostic("version constraint is invalid"))
         try:
             bounds = parse_constraint(version)
         except ValueError:
@@ -271,6 +266,20 @@ def _watch(entry: dict) -> Watch:
         bounds = (("=", version),)
     if any(compare(bound, bound, scheme) is None for _, bound in bounds):
         raise ValueError(FixedDiagnostic(f"version is invalid for {scheme.value}"))
+
+
+def _watch(entry: dict) -> Watch:
+    watch_id = _string(entry, "id")
+    if not re.fullmatch(WATCH_ID_PATTERN, watch_id):
+        raise ValueError(FixedDiagnostic("id must match [A-Za-z0-9._-]{1,64}"))
+    name = _string(entry, "name")
+    version = _string(entry, "version")
+    try:
+        scheme = Scheme(entry.get("scheme"))
+    except (ValueError, TypeError):
+        raise ValueError(FixedDiagnostic("scheme must be semver, dotted, debian, opaque or python")) from None
+    osv = _osv_selectors(entry.get('osv', []))
+    validate_version(version, scheme, osv)
     matches = entry.get("match", [])
     products = entry.get("product_only", [])
     if not isinstance(matches, list) or not isinstance(products, list):
@@ -326,7 +335,7 @@ def load_document_text(text: str):
         label = f"watch entry {number}"
         if isinstance(entry, dict):
             value = entry.get("id")
-            if isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9._-]{1,64}", value):
+            if isinstance(value, str) and re.fullmatch(WATCH_ID_PATTERN, value):
                 label += f" ({value})"
         try:
             if not isinstance(entry, dict):

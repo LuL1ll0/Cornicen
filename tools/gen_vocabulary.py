@@ -37,7 +37,7 @@ def generate(root=ROOT):
         # Structured audit output has fixed text and typed fields. Its
         # protocol must not broaden the generic diagnostic allowlist.
         if relative in {
-            'importer.py', 'gap_protocol.py', 'sources/cvelist_gap.py',
+            'versionsfile.py', 'importer.py', 'gap_protocol.py', 'sources/cvelist_gap.py',
         }:
             continue
         fixed_literals = FIXED_PROTOCOL_LITERALS.get(relative, ())
