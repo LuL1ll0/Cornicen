@@ -15,7 +15,7 @@ Cornicen is for homelabs and small networks. You tell it what you run. It watche
   Email uses the ntfy server’s own forwarding; Cornicen stores no mail credentials.
 - **Silent first run.** The first bootstrap records what already matches and sends one summary; after that you hear only about changes.
 
-**Status:** version 0.11.0, pre-1.0 and maintained. Changes land on `main`; the version is in `pyproject.toml`.
+**Status:** version 0.12.0, pre-1.0 and maintained. Changes land on `main`; the version is in `pyproject.toml`.
 
 ## Contents
 
@@ -40,6 +40,7 @@ An urgent alert, as Cornicen renders it (fictional CVE and inventory):
 🚨 Cornicen: CVE-2026-4321 — Example reverse proxy (nginx:nginx 1.25.3)
 Why: new match · KEV added
 KEV: listed 2026-10-30, CISA due 2026-11-20
+CISA required action: Apply mitigations per vendor instructions.
 SSVC (CISA): exploitation active · automatable yes · technical impact total
 EPSS 42% (98th pct, 2026-11-02)
 Match: 1.25.3 is inside the CNA range >=1.25.0, <1.25.5 — affected

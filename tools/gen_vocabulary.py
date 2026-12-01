@@ -22,6 +22,9 @@ EXCEPTIONS = (
     'NotSupportedError', 'BadZipFile', 'LargeZipFile', 'IncompleteRead',
     'RemoteDisconnected', 'HTTPException', 'InvalidURL', 'SSLCertVerificationError',
 )
+FIXED_PROTOCOL_LITERALS = {
+    'render.py': frozenset(('CISA required action: ', 'requiredAction')),
+}
 
 
 def generate(root=ROOT):
@@ -29,12 +32,14 @@ def generate(root=ROOT):
     for path in sorted((root / 'src/cornicen').rglob('*.py')):
         if path.name == 'vocabulary.py':
             continue
+        relative = path.relative_to(root / 'src/cornicen').as_posix()
         # Structured audit output has fixed text and typed fields. Its
         # protocol must not broaden the generic diagnostic allowlist.
-        if path.relative_to(root / 'src/cornicen').as_posix() in {
+        if relative in {
             'importer.py', 'gap_protocol.py', 'sources/cvelist_gap.py',
         }:
             continue
+        fixed_literals = FIXED_PROTOCOL_LITERALS.get(relative, ())
         tree = ast.parse(path.read_text(encoding='utf-8'))
         docstrings = set()
         for node in ast.walk(tree):
@@ -47,6 +52,8 @@ def generate(root=ROOT):
                 words.add(node.name.casefold())
         for node in ast.walk(tree):
             if not isinstance(node, ast.Constant) or not isinstance(node.value, str) or id(node) in docstrings:
+                continue
+            if node.value in fixed_literals:
                 continue
             for token in node.value.split():
                 core = token.strip(PUNCTUATION)
