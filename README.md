@@ -190,7 +190,7 @@ All of these run inside the container (`docker compose exec cornicen python -m c
 
 | Command | What it does |
 |---|---|
-| `status` / `status --json` | Source health, last error, coverage; JSON for monitoring |
+| `status` / `status --json` | Source health, last error, coverage, version freshness; JSON for monitoring |
 | `healthcheck` | Exit 0 if healthy, 1 if not (used by the container health check) |
 | `report` | Everything that matched, grouped; filter with `--watch`, `--group`, `--format jsonl`. `--group unknown` (opt-in) lists matches whose applicability is unknown, with the reason |
 | `explain CVE --watch ID` | Why one CVE did or didn't match one watch |

@@ -294,12 +294,14 @@ def outbox_list(store, failed):
 _ACCEPTS_UNREADABLE = 'accepted: not applied (watch list unreadable)'
 
 
-def _diagnostic_document(config, store):
+def _diagnostic_document(config, store, *, inventory=None):
     if config is None:
         return (), None
     # A list R-P17 rejects, or cannot check without the store, reads as unreadable (v0.8.0 output).
     try:
         document = load_document(config.watchlist_path)
+        if inventory is not None:
+            inventory.extend(document[0])
         if store is None and any(package_only(watch) for watch in document[0]):
             return (), None
         validate_watch_transition(store, document[0])
@@ -307,6 +309,8 @@ def _diagnostic_document(config, store):
             return document, None
         parsed = versionsfile.parse_versions(versionsfile.read_versions(config.versions_path))
         binding = versionsfile.bind_versions(parsed, document[0])
+        if inventory is not None:
+            inventory.extend(binding.effective)
         return (binding.effective, document[1]), binding
     except WatchlistError:
         return (), None
@@ -521,7 +525,7 @@ def report(store, args, eol_ids=(), config=None, now=None, *, document=None, bin
                 reason=unknowns.classify(row['evidence'])))
     if binding is not None:
         # Report rows do not query cursors. Check that schema before emitting freshness.
-        store.connection.execute(versionsfile.REPORT_CURSORS_PROBE)
+        versionsfile.probe_report_cursors(store.connection)
     text_format = args.format == 'text'
     if text_format:
         totals = report_counts(store.connection, watches, entries, now,
@@ -635,13 +639,12 @@ def main(argv=None):
     return _command(_parser().parse_args(argv))
 
 
-def _operator_command(args, config):
+def _status_command(args, config):
     stdout, stderr = StringIO(), StringIO()
     with redirect_stdout(stdout), redirect_stderr(stderr):
         code = _command(args, config=config)
     if code:
-        # Replay the declared-only command, including any legacy partial rows
-        # and notices. Keep the original failure code for the freshness probe.
+        # Keep the declared-only unavailable status, including any legacy notices.
         _command(args, config=replace(config, versions_path=None))
     else:
         sys.stdout.write(stdout.getvalue())
@@ -652,8 +655,13 @@ def _operator_command(args, config):
 def _command(args, *, config=None):
     store = None
     watches = ()
-    operator = args.command in ('status', 'report')
+    declared_watches = ()
+    is_status = args.command == 'status'
+    is_report = args.command == 'report'
+    operator = is_status or is_report
     overlay = False
+    atomic_report = False
+    report_inventory = None
     global _notice_printed
     _notice_printed = False
     eol_ids = []
@@ -679,9 +687,10 @@ def _command(args, *, config=None):
             env = os.environ if running else {
                 key: value for key, value in os.environ.items() if key != 'CORNICEN_GITHUB_TOKEN_FILE'}
             config = load_config(args.config, env)
-            if operator and config.versions_path is not None:
-                return _operator_command(args, config)
-        overlay = operator and config.versions_path is not None
+            if is_status and config.versions_path is not None:
+                return _status_command(args, config)
+        overlay = is_status and config.versions_path is not None
+        atomic_report = is_report and config.versions_path is not None
         now = lambda: datetime.now(timezone.utc)
         if args.command == 'notify':
             n = Notification('test-' + now().isoformat(), '', 'notification test', ('test',),
@@ -704,7 +713,7 @@ def _command(args, *, config=None):
             watch_check(store, watches, aliases, args.days, now())
             warnings = _accept_warnings(store, watches, accepts, aliases, now(), config)
             return 1 if args.strict and (aliases.warnings or collisions(watches, aliases) or warnings) else 0
-        if args.command == 'report':
+        if is_report:
             notice_file = sys.stderr if args.format == 'jsonl' else None
         if args.command == 'selftest':
             if config.acceptance_list_path is None:
@@ -727,26 +736,27 @@ def _command(args, *, config=None):
         if not running and not Path(config.db_path).is_file():
             if overlay:
                 return 1
-            if args.command == 'status' and args.json:
+            if is_status and args.json:
                 return status_json(None, now(), config)
             if args.command == 'db':
                 raise FileNotFoundError(file_error('database', FileNotFoundError()))
-            if operator:
+            if operator and not atomic_report:
                 eol_ids = _eol_ids(config, watch_ids=getattr(args, 'watch', None))
             print('unhealthy: database unavailable')
-            _coverage_notice(eol_ids, file=notice_file)
+            if not atomic_report:
+                _coverage_notice(eol_ids, file=notice_file)
             return 1
         try:
             store = Store(config.db_path, read_only=args.command not in ('run', 'adapter', cvelist_gap.COMMAND))
         except (OSError, sqlite3.Error):
             if args.command == 'db':
                 raise ValueError(file_error('database', PermissionError())) from None
-            if args.command == 'report' or (args.command == 'status' and not args.json):
+            if (is_report and not atomic_report) or (is_status and not args.json):
                 eol_ids = _eol_ids(config, watch_ids=getattr(args, 'watch', None))
             raise
-        if operator:
+        if operator and not atomic_report:
             document, binding = _diagnostic_document(config, store)
-            if args.command == 'report' or not args.json:
+            if is_report or not args.json:
                 eol_ids = _eol_ids(config, document, getattr(args, 'watch', None))
         if args.command == 'run':
             store.migrate()
@@ -769,7 +779,7 @@ def _command(args, *, config=None):
             healthy = container_healthy(store, now(), config)
             print('healthy' if healthy else 'unhealthy')
             return 0 if healthy else 1
-        if args.command == 'status':
+        if is_status:
             if args.json:
                 return status_json(store, now(), config, document=document, binding=binding)
             sources = {'cvelist', 'kev', 'epss'}
@@ -804,8 +814,19 @@ def _command(args, *, config=None):
             return 0
         if args.command == 'outbox':
             return outbox_list(store, args.failed)
-        if args.command == 'report':
-            return report(store, args, eol_ids, config, now(), document=document, binding=binding)
+        if is_report:
+            if not atomic_report:
+                return report(store, args, eol_ids, config, now(), document=document, binding=binding)
+            output = versionsfile.ReportOutput()
+            report_inventory = []
+            with redirect_stdout(output.stream(sys.stdout)), redirect_stderr(output.stream(sys.stderr)):
+                document, binding = _diagnostic_document(config, store, inventory=report_inventory)
+                eol_ids = _eol_ids(config, document, args.watch)
+                code = report(store, args, eol_ids, config, now(), document=document, binding=binding)
+            # Once rendering succeeds, use the legacy error path for stream failures.
+            atomic_report = False
+            output.flush()
+            return code
         if args.command == 'db':
             backup(store.connection, args.output)
             print('SQLite backup created: ' + str(args.output))
@@ -836,7 +857,7 @@ def _command(args, *, config=None):
     except Exception as error:
         if overlay:
             return 1
-        if args.command == 'status' and args.json:
+        if is_status and args.json:
             return status_json(None, None, config, document=document)
         if (args.command == 'watch' and args.watch_command == 'check' and isinstance(error, WatchlistError)
                 and (args.file is not None or args.strict
@@ -847,12 +868,23 @@ def _command(args, *, config=None):
                                     config.github_token if config else None,
                                     config.deadman_url if config else None, config.webhook_url if config else None, config.webhook_secret if config else None))
             return 1
-        if config is not None and not watches:
+        if atomic_report and report_inventory is None:
+            report_inventory = []
+            try:
+                _diagnostic_document(config, None, inventory=report_inventory)
+            except Exception:
+                # Opening the store failed before inventory was loaded.
+                pass
+        if report_inventory is not None:
+            watches = report_inventory
+        elif config is not None and not watches:
             try:
                 watches, _ = load_document(config.watchlist_path)
             except Exception:
                 # An unavailable inventory must not replace the original failure.
                 pass
+        if declared_watches:
+            watches = (*declared_watches, *watches)
         fixed = error.args[0] if error.args and type(error.args[0]) is FixedDiagnostic else None
         message = safe_message(error, config.ntfy_token if config else None, config.github_token if config else None, config.deadman_url if config else None, config.webhook_url if config else None, config.webhook_secret if config else None)
         error_name = redact_tokens(type(error).__name__, config.ntfy_token if config else None, config.github_token if config else None, config.deadman_url if config else None, config.webhook_url if config else None, config.webhook_secret if config else None)
@@ -880,7 +912,8 @@ def _command(args, *, config=None):
         else:
             message = public_text(message, watches)
         print(f'command failed: {error_name}: {message}')
-        _coverage_notice(eol_ids, file=notice_file)
+        if not atomic_report:
+            _coverage_notice(eol_ids, file=notice_file)
         return 2 if args.command == 'selftest' else 1
     finally:
         if store is not None:

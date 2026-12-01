@@ -13,9 +13,10 @@ from datetime import UTC, datetime, timedelta
 import os
 from pathlib import Path
 import re
+import sqlite3
 import stat
 import tomllib
-from types import MappingProxyType
+from types import MappingProxyType, SimpleNamespace
 
 from cornicen.diagnostics import FixedDiagnostic
 from cornicen.watchlist import WATCH_ID_PATTERN, Watch, WatchlistError, validate_version
@@ -36,6 +37,34 @@ CONFIRMED = 'confirmed'
 UNCONFIRMED = 'versions_unconfirmed'
 UNCONFIRMED_LINE = 'version unconfirmed: {} (since {})'
 REPORT_CURSORS_PROBE = 'SELECT 1 FROM cursors LIMIT 0'
+_REPORT_CURSORS_MISSING = FixedDiagnostic('no such table: cursors')
+
+
+def probe_report_cursors(connection):
+    try:
+        connection.execute(REPORT_CURSORS_PROBE)
+    except sqlite3.OperationalError as error:
+        if error.args != (_REPORT_CURSORS_MISSING,):
+            raise
+        raise sqlite3.OperationalError(_REPORT_CURSORS_MISSING) from None
+
+
+class ReportOutput:
+    """Buffer report writes without changing their order across streams."""
+
+    def __init__(self):
+        self._writes = []
+
+    def stream(self, target):
+        def write(text):
+            self._writes.append((target, text))
+            return len(text)
+
+        return SimpleNamespace(write=write)
+
+    def flush(self):
+        for target, text in self._writes:
+            target.write(text)
 
 
 @dataclass(frozen=True)

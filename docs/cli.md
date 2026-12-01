@@ -97,6 +97,8 @@ than `versions_stale_days`. JSON status adds a `versions_unconfirmed` array of
 watch IDs and confirmation times, and JSONL report appends a separate object
 with that array. A report with no rows emits no JSONL unless it has that object.
 Report freshness covers every matched watch, even with `--watch`.
+An invalid versions file or one that no longer fits the watch list uses the
+unreadable-watch-list path. Status and report omit acceptance data and freshness.
 
 `status`, text `report`, and `watch check` print this line for each `eol = true`
 watch, prefixed with its watch ID:
@@ -150,7 +152,8 @@ show their acceptance. With no accept entries, pair rows still have `accepted: n
 dead-letter rows never have this field. If the watch list cannot load, pair rows
 omit it. The text summary keeps its legacy shape when there are no accept entries.
 JSONL rows and the optional final `versions_unconfirmed` object use schema version 1.
-An unreadable watch file prints `accepted: not applied (watch list unreadable)`
+An unreadable watch list, including when the versions file is invalid or no
+longer fits the list, prints `accepted: not applied (watch list unreadable)`
 on stderr in both formats, preserving the legacy text report on stdout.
 
 Reasons in status and watch-check text replace control characters with spaces,

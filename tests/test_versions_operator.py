@@ -17,6 +17,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from cornicen import cli, scheduler, versionsfile
+from cornicen.identity import AliasMap
 from cornicen.model import FetchStatus, IngestResult, Origin
 from cornicen.store import Store
 from tests.replay.harness import FakeClock, RecordingNotifier
@@ -69,6 +70,15 @@ class VersionsOperatorTests(unittest.TestCase):
         with redirect_stdout(out), redirect_stderr(err):
             code = cli.main(['--config', str(self.config), *args])
         return code, out.getvalue(), err.getvalue()
+
+    def invoke_with_closed_stderr(self, *args):
+        reader, writer = os.pipe()
+        os.close(reader)
+        out = io.StringIO()
+        with io.TextIOWrapper(os.fdopen(writer, 'wb', buffering=0), write_through=True) as err:
+            with redirect_stdout(out), redirect_stderr(err):
+                code = cli.main(['--config', str(self.config), *args])
+        return code, out.getvalue()
 
     def replace_watches(self, content):
         replacement = self.root / 'replacement.toml'
@@ -238,7 +248,119 @@ class VersionsOperatorTests(unittest.TestCase):
                 self.overlay.write_text(installed(version='93.4.3'))
                 self.assertEqual(self.invoke('status', '--json'), declared)
 
-    def test_late_jsonl_report_failure_uses_declared_accepts(self):
+    def seed_open_report(self, *, broken_row=False, eol=False):
+        watch_text = watch('93.4.2')
+        if eol:
+            watch_text += 'eol = true\n'
+        self.watch.write_text(watch_text + pin('93.4.2'))
+        self.overlay.write_text(installed(version='93.4.3'))
+
+        def exercise(instance):
+            # Match the seeded advisory before the operator reads the changed inventory.
+            self.seed(instance)
+            if broken_row:
+                instance.engine.db.execute(
+                    'INSERT INTO pairs(watch_id,record_id,state,episode,baseline,alias_map_version) '
+                    'VALUES (?,?,?,?,?,?)', ('examplepkg', 'CVE-2099-9999', 'affected', 1, 0, b'blob'))
+
+        self.configure(enabled=False)
+        self.run_daemon(exercise)
+        self.configure()
+
+    def test_late_report_render_failure_discards_rows_and_notices(self):
+        self.seed_open_report(broken_row=True, eol=True)
+        args = ('report', '--format', 'jsonl', '--group', 'open')
+        self.configure(enabled=False)
+        first_row = json.dumps({
+            'accepted': {'reason': 'Example decision', 'state': 'active', 'until': None,
+                         'version': '93.4.2'},
+            'alias_map_version': AliasMap.load().version, 'group': 'open', 'record_id': CVE,
+            'schema_version': 1, 'state': 'affected', 'watch_id': 'examplepkg',
+        }, sort_keys=True) + '\n'
+        diagnostic = 'command failed: TypeError: Object of type [redacted] is not JSON [redacted]\n'
+        self.assertEqual(self.invoke(*args), (1, first_row + diagnostic,
+                         f'examplepkg: {cli.EOL_COVERAGE_NOTICE}\n'))
+        self.assertEqual(self.invoke_with_closed_stderr(*args),
+                         (1, 'command failed: BrokenPipeError: [redacted] 32] [redacted]\n'))
+        self.configure()
+        self.assertEqual(self.invoke(*args), (1, diagnostic, ''))
+        self.assertEqual(self.invoke_with_closed_stderr(*args), (1, diagnostic))
+
+    def test_report_freshness_probe_names_missing_cursors(self):
+        self.create_store()
+        self.drop_cursors()
+        args = ('report', '--group', 'open', '--watch', 'examplepkg')
+        legacy = {'text': 'Summary: Open matches: 0\nOpen matches:\n', 'jsonl': ''}
+        for mode, output in legacy.items():
+            with self.subTest(mode=mode):
+                self.configure(enabled=False)
+                self.assertEqual(self.invoke(*args, '--format', mode), (0, output, ''))
+                self.configure()
+                self.assertEqual(self.invoke(*args, '--format', mode),
+                                 (1, 'command failed: OperationalError: no such table: cursors\n', ''))
+
+    def test_failed_report_opens_database_once(self):
+        self.create_store()
+        self.drop_cursors()
+        replacement = self.root / 'replacement.db'
+        sqlite3.connect(replacement).close()
+        original_store = cli.Store
+
+        def open_and_replace(*args, **kwargs):
+            store = original_store(*args, **kwargs)
+            if replacement.exists():
+                replacement.replace(self.db)
+            return store
+
+        with (patch.object(cli, 'Store', side_effect=open_and_replace) as opened,
+              patch.object(cli, 'load_document', wraps=cli.load_document) as loaded):
+            self.assertEqual(self.invoke('report', '--group', 'open')[0], 1)
+            opened.assert_called_once_with(str(self.db), read_only=True)
+            loaded.assert_called_once_with(self.watch)
+
+    def test_report_closed_stderr_preserves_write_order(self):
+        self.seed_open_report(eol=True)
+        args = ('report', '--format', 'jsonl', '--group', 'open')
+        self.configure(enabled=False)
+        legacy = self.invoke_with_closed_stderr(*args)
+        self.assertEqual(legacy, (1, 'command failed: BrokenPipeError: [redacted] 32] [redacted]\n'))
+        self.configure()
+        result = self.invoke_with_closed_stderr(*args)
+        self.assertNotIn('lapsed-version', result[1])
+        self.assertNotIn(CONFIRMED, result[1])
+        self.assertEqual(result, legacy)
+
+    def test_report_failure_during_freshness_redacts_both_version_inventories(self):
+        self.create_store()
+        self.watch.write_text(watch('expired', scheme='opaque'))
+        self.overlay.write_text(installed(version='validation'))
+        with patch.object(versionsfile, 'unconfirmed', side_effect=RuntimeError('expired validation')):
+            self.assertEqual(self.invoke('report'), (1, 'command failed: RuntimeError: [redacted]\n', ''))
+
+    def test_invalid_or_incompatible_versions_uses_unreadable_watch_path(self):
+        self.create_store()
+        for contents in ('[', installed(version='exampleopaque')):
+            with self.subTest(contents=contents):
+                self.overlay.write_text(contents)
+                code, out, err = self.invoke('status', '--json')
+                self.assertEqual((code, err), (0, ''))
+                self.assertNotIn('accepted', json.loads(out))
+                self.assertNotIn(FIELD, json.loads(out))
+                for mode in ('text', 'jsonl'):
+                    code, out, err = self.invoke('report', '--format', mode)
+                    self.assertEqual((code, err), (0, 'accepted: not applied (watch list unreadable)\n'))
+                    self.assertNotIn(FIELD, out)
+                    self.assertNotIn(LABEL, out)
+
+    def test_operator_docs_cover_unusable_versions_and_status_freshness(self):
+        guide = ' '.join(Path('docs/cli.md').read_text().split())
+        self.assertIn('An invalid versions file or one that no longer fits the watch list '
+                      'uses the unreadable-watch-list path.', guide)
+        status_entry = next(line for line in Path('README.md').read_text().splitlines()
+                            if line.startswith('| `status` / `status --json` |'))
+        self.assertIn('version freshness', status_entry)
+
+    def test_late_jsonl_report_failure_prints_only_the_diagnostic(self):
         self.watch.write_text(watch('93.4.2') + pin('93.4.2'))
 
         def seed_and_break(instance):
@@ -253,10 +375,27 @@ class VersionsOperatorTests(unittest.TestCase):
         row, failure = declared[1].splitlines()
         self.assertEqual(json.loads(row)['accepted']['state'], 'active')
         self.assertIn('dead_letters', failure)
+        expected = (1, failure + '\n', declared[2])
         self.configure()
-        self.assertEqual(self.invoke(*args), declared)
+        self.assertEqual(self.invoke(*args), expected)
         self.overlay.write_text(installed(version='93.4.3'))
-        self.assertEqual(self.invoke(*args), declared)
+        self.assertEqual(self.invoke(*args), expected)
+
+    def test_failed_engine_startup_redacts_declared_and_effective_versions(self):
+        self.watch.write_text(watch('expired', scheme='opaque'))
+        self.overlay.write_text(installed(version='validation'))
+        self.create_store()
+        store = Store(self.db)
+        with closing(store.connection) as db:
+            db.execute("CREATE TRIGGER example_startup BEFORE INSERT ON meta "
+                       "WHEN NEW.k='alias_map_version' BEGIN "
+                       "SELECT RAISE(ABORT, 'expired validation'); END")
+
+        self.configure(enabled=False)
+        self.assertEqual(self.invoke('run'),
+                         (1, 'command failed: IntegrityError: [redacted] validation\n', ''))
+        self.configure()
+        self.assertEqual(self.invoke('run'), (1, 'command failed: IntegrityError: [redacted]\n', ''))
 
     def test_failed_cycle_redacts_declared_and_effective_versions(self):
         self.watch.write_text(watch('expired', scheme='opaque'))
