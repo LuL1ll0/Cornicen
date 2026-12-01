@@ -20,6 +20,7 @@ from cornicen.health import assess, active_sources
 from cornicen.public_text import prepare_inventory, public_text, public_token
 from cornicen.sources.cvelist_gap import ADAPTER, SOURCE as GAP_SOURCE, GapAudit
 from cornicen.store import TransactionAborted
+from cornicen.versionsfile import ParsedVersions, bind_versions
 from cornicen.watchlist import load_document, validate_watch_transition, WatchlistError
 
 
@@ -103,7 +104,9 @@ class Scheduler:
     intervals = {'cvelist': timedelta(hours=1), 'kev': timedelta(hours=6),
                  'epss': timedelta(days=1)}
 
-    def __init__(self, engine, sources, clock=None, output=print, monotonic=None):
+    def __init__(self, engine, sources, clock=None, output=print, monotonic=None, *,
+                 versions: ParsedVersions | None = None):
+        self.versions = versions
         self.engine, self.sources = engine, sources
         gap_audit = getattr(sources.get('cvelist'), ADAPTER, None)
         self.gap_audit = gap_audit if isinstance(gap_audit, GapAudit) else None
@@ -159,6 +162,8 @@ class Scheduler:
             if self._stamp() != stamp:
                 raise WatchlistError(['Watchlist changed while reading'])
             validate_watch_transition(self.engine.store, watches, previous=self.engine.watches)
+            if self.versions is not None:
+                watches = bind_versions(self.versions, watches).effective
         except WatchlistError:
             # Never persist parser errors: they may include private inventory.
             with self.engine.store.transaction():

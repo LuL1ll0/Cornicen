@@ -21,7 +21,7 @@ import zlib
 
 from cornicen.applicability import resolve, State
 from cornicen import accept, unknowns
-from cornicen import acceptance
+from cornicen import acceptance, versionsfile
 from cornicen.config import load_config
 from cornicen import importer
 from cornicen.diagnostics import (FixedDiagnostic, alias_diagnostic, file_error,
@@ -619,7 +619,8 @@ def main(argv=None):
             print(importer.import_file(args.format, args.input, args.out))
             return 0
         # Diagnostic processes read daemon state, never the GitHub secret file.
-        env = os.environ if args.command == 'run' else {
+        running = args.command == 'run'
+        env = os.environ if running else {
             key: value for key, value in os.environ.items() if key != 'CORNICEN_GITHUB_TOKEN_FILE'}
         config = load_config(args.config, env)
         now = lambda: datetime.now(timezone.utc)
@@ -658,7 +659,12 @@ def main(argv=None):
             print(acceptance.verdict(outcomes)[1])
             return (3 if any(item.verdict == 'could not check' for item in outcomes) else
                     1 if any(item.verdict == 'regression' for item in outcomes) else 0)
-        if args.command != 'run' and not Path(config.db_path).is_file():
+        versions = None
+        if running and config.versions_path is not None:
+            watches, accepts = load_document(config.watchlist_path)
+            versions = versionsfile.parse_versions(versionsfile.read_versions(config.versions_path))
+            watches = versionsfile.bind_versions(versions, watches).effective
+        if not running and not Path(config.db_path).is_file():
             if args.command == 'status' and args.json:
                 return status_json(None, now(), config)
             if args.command == 'db':
@@ -741,7 +747,8 @@ def main(argv=None):
             print('SQLite backup created: ' + str(args.output))
             print('Back up watch/config/alias files separately.')
             return 0
-        watches, accepts = load_document(config.watchlist_path)
+        if versions is None:
+            watches, accepts = load_document(config.watchlist_path)
         aliases = AliasMap.load(extra=config.aliases_path)
         if args.command == 'explain':
             return explain(store, watches, aliases, args.cve, args.watch)
@@ -757,7 +764,8 @@ def main(argv=None):
                                 webhook_url=config.webhook_url, webhook_secret=config.webhook_secret)
         engine.release_checker = ReleaseChecker(cvelist)
         return Scheduler(engine, {'cvelist': cvelist,
-                                  'kev': KevSource(http), 'epss': EpssSource(http, store)}).run()
+                                  'kev': KevSource(http), 'epss': EpssSource(http, store)},
+                         versions=versions).run()
     except Exception as error:
         if args.command == 'status' and args.json:
             return status_json(None, None, config, document=document)
