@@ -20,6 +20,7 @@ from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from cornicen import __version__, adapters
+from cornicen.versionsfile import INVALID_PATH, INVALID_STALE_DAYS, VERSIONS_PATH, VERSIONS_STALE_DAYS
 from cornicen.diagnostics import FixedDiagnostic, file_error, toml_error, token_permissions
 
 
@@ -103,6 +104,8 @@ class Config:
     epss_rearm_ratio: float = 0.8
     epss_crossing: bool = True
     adapters: dict[str, bool] = field(default_factory=lambda: adapters.settings({}))
+    versions_path: Path | None = None
+    versions_stale_days: int = 14
 
 
 def load_config(path: Path, env: Mapping[str, str]) -> Config:
@@ -167,6 +170,15 @@ def load_config(path: Path, env: Mapping[str, str]) -> Config:
         value = settings.get(key, default)
         if type(value) is not int or value <= 0:
             raise ValueError(FixedDiagnostic(f"{key} must be a positive integer"))
+    stale_days = settings.get(VERSIONS_STALE_DAYS, Config.versions_stale_days)
+    if type(stale_days) is not int or not 1 <= stale_days <= 3650:
+        raise ValueError(INVALID_STALE_DAYS)
+    versions_path = None
+    if VERSIONS_PATH in settings:
+        value = settings[VERSIONS_PATH]
+        if not isinstance(value, str) or not value or chr(0) in value:
+            raise ValueError(INVALID_PATH)
+        versions_path = Path(value)
     overrides = settings.get("user_agent_overrides", {})
     if not isinstance(overrides, dict) or any(
             not isinstance(k, str) or not isinstance(v, str) or not k or not v
@@ -288,6 +300,7 @@ def load_config(path: Path, env: Mapping[str, str]) -> Config:
         except (OSError, UnicodeError):
             github_problem = 'unreadable'
     return Config(
+        versions_path=versions_path, versions_stale_days=stale_days,
         **webhook_values, webhook_format=webhook_format,
         adapters=adapters.settings(settings.get("adapters", {})),
         deadman_url=deadman, deadman_interval_minutes=settings.get("deadman_interval_minutes", 5),

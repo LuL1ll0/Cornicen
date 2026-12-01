@@ -1,5 +1,8 @@
 db_path = "/data/cornicen.db"
 watchlist_path = "/config/watchlist.toml"
+# Optional installed versions file, read at startup.
+# versions_path = "/config/versions.toml"
+# versions_stale_days = 14
 # Optional local alias map, mounted read-only:
 # aliases_path = "/config/aliases.toml"
 ntfy_url = "https://ntfy.invalid"

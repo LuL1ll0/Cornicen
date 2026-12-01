@@ -147,3 +147,32 @@ owner = "examplecorp"
         with patch("cornicen.config.tomllib.load", side_effect=RecursionError):
             with self.assertRaises(ValueError):
                 self.load()
+
+    def test_versions_settings_default(self):
+        config = self.load()
+        self.assertIsNone(config.versions_path)
+        self.assertEqual(config.versions_stale_days, 14)
+
+    def test_versions_settings_parse(self):
+        config = self.load('versions_path = "/config/versions.toml"\nversions_stale_days = 7')
+        self.assertEqual(config.versions_path, Path('/config/versions.toml'))
+        self.assertEqual(config.versions_stale_days, 7)
+        for boundary in (1, 3650):
+            with self.subTest(boundary=boundary):
+                self.assertEqual(self.load(f'versions_stale_days = {boundary}').versions_stale_days, boundary)
+
+    def test_versions_settings_reject(self):
+        from cornicen.diagnostics import FixedDiagnostic
+
+        for key, values, message in (
+            ('versions_stale_days', ('0', '3651', 'true', '7.0', '"7"'),
+             'versions_stale_days must be an integer from 1 to 3650'),
+            ('versions_path', ('3', '""', r'"/config/a\u0000b"'),
+             'versions_path must be a nonempty string without NUL'),
+        ):
+            for value in values:
+                with self.subTest(key=key, value=value):
+                    with self.assertRaises(ValueError) as caught:
+                        self.load(f'{key} = {value}')
+                    self.assertIs(type(caught.exception.args[0]), FixedDiagnostic)
+                    self.assertEqual(str(caught.exception), message)
