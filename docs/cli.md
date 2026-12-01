@@ -96,6 +96,7 @@ Successful text output labels watches whose confirmations are older
 than `versions_stale_days`. JSON status adds a `versions_unconfirmed` array of
 watch IDs and confirmation times, and JSONL report appends a separate object
 with that array. A report with no rows emits no JSONL unless it has that object.
+Report freshness covers every matched watch, even with `--watch`.
 
 `status`, text `report`, and `watch check` print this line for each `eol = true`
 watch, prefixed with its watch ID:

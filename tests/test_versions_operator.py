@@ -4,12 +4,14 @@ Uses invented inventory and local temporary stores. Unittest exits 0 on
 success or 1 on failure.
 """
 
+import ast
 from contextlib import closing, redirect_stderr, redirect_stdout
 from datetime import UTC, datetime, timedelta
 import io
 import json
 import os
 from pathlib import Path
+import sqlite3
 import tempfile
 import unittest
 from unittest.mock import Mock, patch
@@ -218,6 +220,90 @@ class VersionsOperatorTests(unittest.TestCase):
                     self.assertNotIn(LABEL, out + err)
                     self.assertNotIn(CONFIRMED, out + err)
                     self.assertNotIn('2099-01-02', out + err)
+
+    def test_failed_json_status_uses_declared_accepts(self):
+        self.watch.write_text(watch('93.4.2') + pin('93.4.2'))
+        for database in ('absent', 'broken cursors'):
+            if database == 'broken cursors':
+                self.create_store()
+                self.drop_cursors()
+            with self.subTest(database=database):
+                self.configure(enabled=False)
+                declared = self.invoke('status', '--json')
+                self.assertEqual(declared[0], 1)
+                self.assertEqual(json.loads(declared[1])['accepted'][0]['state'], 'active')
+                self.configure()
+                self.overlay.write_text(installed(version='93.4.2'))
+                self.assertEqual(self.invoke('status', '--json'), declared)
+                self.overlay.write_text(installed(version='93.4.3'))
+                self.assertEqual(self.invoke('status', '--json'), declared)
+
+    def test_late_jsonl_report_failure_uses_declared_accepts(self):
+        self.watch.write_text(watch('93.4.2') + pin('93.4.2'))
+
+        def seed_and_break(instance):
+            self.seed(instance)
+            instance.engine.db.execute('DROP TABLE dead_letters')
+
+        self.run_daemon(seed_and_break)
+        args = ('report', '--format', 'jsonl')
+        self.configure(enabled=False)
+        declared = self.invoke(*args)
+        self.assertEqual(declared[0], 1)
+        row, failure = declared[1].splitlines()
+        self.assertEqual(json.loads(row)['accepted']['state'], 'active')
+        self.assertIn('dead_letters', failure)
+        self.configure()
+        self.assertEqual(self.invoke(*args), declared)
+        self.overlay.write_text(installed(version='93.4.3'))
+        self.assertEqual(self.invoke(*args), declared)
+
+    def test_failed_cycle_redacts_declared_and_effective_versions(self):
+        self.watch.write_text(watch('expired', scheme='opaque'))
+        self.overlay.write_text(installed(version='validation'))
+
+        def exercise(instance):
+            db = instance.engine.db
+            db.execute('DROP TABLE cursors')
+            db.execute('CREATE VIEW cursors AS SELECT expired AS value')
+            instance.output = print
+            with self.assertRaisesRegex(sqlite3.OperationalError, 'no such column: expired') as caught:
+                instance.tick()
+            with patch.object(instance.engine, '_flush', side_effect=RuntimeError('expired validation')):
+                instance._failed_cycle(caught.exception)
+
+        self.configure(enabled=False)
+        out, err = self.run_daemon(exercise)
+        self.assertEqual(err, '')
+        self.assertEqual(json.loads(out), {
+            'time': NOW.isoformat(), 'component': 'engine', 'error': 'OperationalError',
+            'message': 'no [redacted] column: [redacted]', 'health_error': 'RuntimeError',
+            'health_message': '[redacted] validation',
+        })
+        self.db.unlink()
+        self.configure()
+        out, err = self.run_daemon(exercise)
+        self.assertEqual(err, '')
+        self.assertNotIn('expired', out)
+        self.assertNotIn('validation', out)
+
+    def test_report_text_format_is_checked_once(self):
+        module = ast.parse(Path(cli.__file__).read_text())
+        render = next(node for node in module.body
+                      if isinstance(node, ast.FunctionDef) and node.name == 'report')
+        self.assertEqual(sum(isinstance(node, ast.Constant) and node.value == 'text'
+                             for node in ast.walk(render)), 1)
+
+    def test_report_watch_filter_does_not_narrow_freshness(self):
+        self.create_store()
+        self.watch.write_text(watch() + watch(watch_id='exampleother'))
+        self.overlay.write_text(installed() + installed('exampleother'))
+        code, out, err = self.invoke('report', '--format', 'jsonl', '--watch', 'examplepkg')
+        self.assertEqual((code, err), (0, ''))
+        self.assertEqual([row['watch'] for row in json.loads(out)[FIELD]],
+                         ['exampleother', 'examplepkg'])
+        self.assertIn('Report freshness covers every matched watch, even with `--watch`. ',
+                      ' '.join(Path('docs/cli.md').read_text().split()))
 
     def test_no_private_output(self):
         # The version markers are in the public vocabulary. They are safe only

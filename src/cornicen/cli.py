@@ -9,7 +9,10 @@ Exit 0 on success, 1 on operational failure; argparse exits 2 for usage errors.
 """
 
 import argparse
+from contextlib import redirect_stderr, redirect_stdout
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
+from io import StringIO
 import json
 import os
 from pathlib import Path
@@ -417,6 +420,11 @@ def _status_source(source, store, now, config):
 
 def status_json(store, now, config, *, document=None, binding=None):
     from cornicen.adapters import status
+    if store is None and config is not None and config.versions_path is not None:
+        config = replace(config, versions_path=None)
+        if binding is not None:
+            document = None
+            binding = None
     if document is None:
         document, binding = _diagnostic_document(config, store)
     result = dict(schema_version=1, available=False, container_healthy=False,
@@ -514,7 +522,8 @@ def report(store, args, eol_ids=(), config=None, now=None, *, document=None, bin
     if binding is not None:
         # Report rows do not query cursors. Check that schema before emitting freshness.
         store.connection.execute(versionsfile.REPORT_CURSORS_PROBE)
-    if args.format == 'text':
+    text_format = args.format == 'text'
+    if text_format:
         totals = report_counts(store.connection, watches, entries, now,
                                config.timezone if config else 'UTC',
                                groups=args.group, watch_ids=args.watch)
@@ -533,7 +542,7 @@ def report(store, args, eol_ids=(), config=None, now=None, *, document=None, bin
     if config is not None and accepted is None:
         print(_ACCEPTS_UNREADABLE, file=sys.stderr)
     for group, label, query, params in selected:
-        if args.format == 'text':
+        if text_format:
             print(label + ':')
         order = 'source,record_id' if group == 'dead-letters' else 'watch_id,record_id'
         for row in store.connection.execute(query + ' ORDER BY ' + order, params):
@@ -544,14 +553,14 @@ def report(store, args, eol_ids=(), config=None, now=None, *, document=None, bin
                 item.update(schema_version=1, group=group)
             print(json.dumps(item, sort_keys=True))
     if unknown_selected:
-        if args.format == 'text':
+        if text_format:
             print('Unknown applicability (not alerting):')
         for item in unknown_items:
             if args.format == 'jsonl':
                 item.update(schema_version=1, group='unknown')
             print(json.dumps(item, sort_keys=True))
     if binding is not None:
-        if args.format == 'text':
+        if text_format:
             _print_freshness(binding, now, config)
         else:
             result = dict(schema_version=1)
@@ -623,10 +632,28 @@ def _parser():
 
 
 def main(argv=None):
-    args = _parser().parse_args(argv)
+    return _command(_parser().parse_args(argv))
+
+
+def _operator_command(args, config):
+    stdout, stderr = StringIO(), StringIO()
+    with redirect_stdout(stdout), redirect_stderr(stderr):
+        code = _command(args, config=config)
+    if code:
+        # Replay the declared-only command, including any legacy partial rows
+        # and notices. Keep the original failure code for the freshness probe.
+        _command(args, config=replace(config, versions_path=None))
+    else:
+        sys.stdout.write(stdout.getvalue())
+        sys.stderr.write(stderr.getvalue())
+    return code
+
+
+def _command(args, *, config=None):
     store = None
-    config = None
     watches = ()
+    operator = args.command in ('status', 'report')
+    overlay = False
     global _notice_printed
     _notice_printed = False
     eol_ids = []
@@ -648,9 +675,13 @@ def main(argv=None):
             return 0
         # Diagnostic processes read daemon state, never the GitHub secret file.
         running = args.command == 'run'
-        env = os.environ if running else {
-            key: value for key, value in os.environ.items() if key != 'CORNICEN_GITHUB_TOKEN_FILE'}
-        config = load_config(args.config, env)
+        if config is None:
+            env = os.environ if running else {
+                key: value for key, value in os.environ.items() if key != 'CORNICEN_GITHUB_TOKEN_FILE'}
+            config = load_config(args.config, env)
+            if operator and config.versions_path is not None:
+                return _operator_command(args, config)
+        overlay = operator and config.versions_path is not None
         now = lambda: datetime.now(timezone.utc)
         if args.command == 'notify':
             n = Notification('test-' + now().isoformat(), '', 'notification test', ('test',),
@@ -694,11 +725,13 @@ def main(argv=None):
             versions = versionsfile.parse_versions(versionsfile.read_versions(config.versions_path))
             watches = versionsfile.bind_versions(versions, watches).effective
         if not running and not Path(config.db_path).is_file():
+            if overlay:
+                return 1
             if args.command == 'status' and args.json:
                 return status_json(None, now(), config)
             if args.command == 'db':
                 raise FileNotFoundError(file_error('database', FileNotFoundError()))
-            if args.command in ('status', 'report'):
+            if operator:
                 eol_ids = _eol_ids(config, watch_ids=getattr(args, 'watch', None))
             print('unhealthy: database unavailable')
             _coverage_notice(eol_ids, file=notice_file)
@@ -711,7 +744,7 @@ def main(argv=None):
             if args.command == 'report' or (args.command == 'status' and not args.json):
                 eol_ids = _eol_ids(config, watch_ids=getattr(args, 'watch', None))
             raise
-        if args.command in ('status', 'report'):
+        if operator:
             document, binding = _diagnostic_document(config, store)
             if args.command == 'report' or not args.json:
                 eol_ids = _eol_ids(config, document, getattr(args, 'watch', None))
@@ -801,6 +834,8 @@ def main(argv=None):
             scheduler.declared_watches = declared_watches
         return scheduler.run()
     except Exception as error:
+        if overlay:
+            return 1
         if args.command == 'status' and args.json:
             return status_json(None, None, config, document=document)
         if (args.command == 'watch' and args.watch_command == 'check' and isinstance(error, WatchlistError)
@@ -818,8 +853,6 @@ def main(argv=None):
             except Exception:
                 # An unavailable inventory must not replace the original failure.
                 pass
-        if binding is not None:
-            watches = (*watches, *binding.effective)
         fixed = error.args[0] if error.args and type(error.args[0]) is FixedDiagnostic else None
         message = safe_message(error, config.ntfy_token if config else None, config.github_token if config else None, config.deadman_url if config else None, config.webhook_url if config else None, config.webhook_secret if config else None)
         error_name = redact_tokens(type(error).__name__, config.ntfy_token if config else None, config.github_token if config else None, config.deadman_url if config else None, config.webhook_url if config else None, config.webhook_secret if config else None)

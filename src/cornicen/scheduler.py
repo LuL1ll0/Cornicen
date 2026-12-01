@@ -444,13 +444,11 @@ class Scheduler:
                 github = values
             except Exception:
                 pass
-            watches = self.engine.watches
             freshness = {}
             if self.versions is not None:
-                watches = (*self.declared_watches, *watches)
                 binding = bind_versions(self.versions, self.declared_watches)
                 freshness[UNCONFIRMED] = len(unconfirmed(binding, now, self.engine.config.versions_stale_days))
-            inventory = prepare_inventory(watches)
+            inventory = self._log_inventory()
             health_details = {}
             withheld = 0
             for name, verdict in health.items():
@@ -484,11 +482,18 @@ class Scheduler:
         self._deadman(deadman)
         return report
 
+    def _log_inventory(self):
+        watches = self.engine.watches
+        if self.versions is not None:
+            watches = (*self.declared_watches, *watches)
+        return prepare_inventory(watches)
+
     def _failed_cycle(self, error):
+        inventory = self._log_inventory()
         message = public_text(safe_message(error, self.engine.config.ntfy_token, self.engine.config.github_token, self.engine.config.deadman_url, self.engine.config.webhook_url, self.engine.config.webhook_secret),
-                              self.engine.watches)
+                              inventory)
         entry = {'time': self.clock().isoformat(), 'component': self.component,
-                 'error': public_token(redact_tokens(type(error).__name__, self.engine.config.ntfy_token, self.engine.config.github_token, self.engine.config.deadman_url, self.engine.config.webhook_url, self.engine.config.webhook_secret), self.engine.watches) or 'Exception', 'message': message}
+                 'error': public_token(redact_tokens(type(error).__name__, self.engine.config.ntfy_token, self.engine.config.github_token, self.engine.config.deadman_url, self.engine.config.webhook_url, self.engine.config.webhook_secret), inventory) or 'Exception', 'message': message}
         try:
             # Defensively discard open work before recording cycle health.
             # Health and its outbox entry must commit independently of that work.
@@ -499,9 +504,9 @@ class Scheduler:
         except Exception as health_error:
             # A database/delivery outage must not defeat the cycle boundary.
             # Report the secondary failure on the same JSON line.
-            entry['health_error'] = public_token(redact_tokens(type(health_error).__name__, self.engine.config.ntfy_token, self.engine.config.github_token, self.engine.config.deadman_url, self.engine.config.webhook_url, self.engine.config.webhook_secret), self.engine.watches) or 'Exception'
+            entry['health_error'] = public_token(redact_tokens(type(health_error).__name__, self.engine.config.ntfy_token, self.engine.config.github_token, self.engine.config.deadman_url, self.engine.config.webhook_url, self.engine.config.webhook_secret), inventory) or 'Exception'
             entry['health_message'] = public_text(safe_message(health_error, self.engine.config.ntfy_token, self.engine.config.github_token, self.engine.config.deadman_url, self.engine.config.webhook_url, self.engine.config.webhook_secret),
-                                                  self.engine.watches)
+                                                  inventory)
         self.output(json.dumps(entry, sort_keys=True))
 
     def run(self):
