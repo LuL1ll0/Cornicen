@@ -324,6 +324,7 @@ Classification is by **where a record came from**, not when it was processed: ev
 🚨 Cornicen: CVE-2026-1234 — Edge router (openwrt 21.02.7)
 Why: new match · KEV added
 KEV: listed 2026-11-03, CISA due 2026-11-24
+CISA forensic triage: Yes
 CISA required action: Apply mitigations per vendor instructions.
 SSVC (CISA): exploitation active · automatable yes · technical impact total
 EPSS 37% (97th pct, 2026-11-03)
@@ -332,12 +333,16 @@ EOL: unsupported by the vendor — fixes unlikely; isolate or replace
 https://www.cve.org/CVERecord?id=CVE-2026-1234
 ```
 
-Full alerts with `new match` or `KEV added`, but no `correction` reason, show
-CISA's required action immediately below the KEV line when the catalog supplies
-usable text. Cornicen replaces Unicode category C characters with spaces,
-collapses whitespace and displays at most 160 Unicode code points. If no text
-remains, it omits the line. This is CISA's advice, not an inferred fix.
-Compact digest lines never show the action.
+Full alerts with `new match` or `KEV added`, but no `correction` reason, can
+show two optional lines below the KEV listing. The CISA forensic triage line
+comes first and appears only when the catalog's `forensicTriage` value is
+exactly `Yes` or `No`. The CISA required action line follows, or sits directly
+below the listing if the flag is omitted. For the action, Cornicen replaces
+Unicode category C characters with spaces, collapses whitespace and displays at
+most 160 Unicode code points. If no text remains, it omits the line. This is
+CISA's advice, not an inferred fix. Compact digest lines show neither line.
+The local JSONL notifier keeps the raw `forensicTriage` and `requiredAction`
+values when present.
 
 **Later.** Normalize the KEV date fields separately. They still render as
 supplied by the catalog.
@@ -372,15 +377,16 @@ and EOL items always retain their full text, even beyond the first three,
 including the existing `Why: correction`, acceptance-lapsed and EOL warnings.
 Blocks of at most three items have no compact lines. This affects rendering
 only: digest membership, keys, delivery and notified marking are unchanged.
-If no action line is inserted, rendering and delivery bytes are unchanged for
-the same notification input. In mixed digests, the pre-transport text of
-unaffected members is unchanged, but the extra lines can affect footer selection
-and clipping. The ntfy adapter sends the complete UTF-8 body without truncation.
+Compared with v0.12.0, rendering and delivery bytes are unchanged for the same
+notification input when no rendered member gains a forensic triage line. In
+mixed digests, the pre-transport text of unaffected members is unchanged, but
+the extra text can affect footer selection and clipping. The ntfy adapter sends
+the complete UTF-8 body without truncation.
 It tries shorter footers or omits the footer when the body alone fits within
 4,096 bytes but the body with the footer does not. When the body alone exceeds
 4,096 bytes, ntfy keeps the first available footer. Slack and Discord still clip
 the whole formatted message at 4,000 UTF-8 bytes and 4,000 UTF-16LE bytes,
-respectively. The action can therefore displace text from later members.
+respectively. A new triage line can therefore displace text from later members.
 
 Fields with no data say so ("EPSS: not yet scored", "Fix: not stated by the CNA").
 The SSVC line follows the KEV block and shows the three CISA decision points. A partial

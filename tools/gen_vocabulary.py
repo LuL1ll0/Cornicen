@@ -23,7 +23,8 @@ EXCEPTIONS = (
     'RemoteDisconnected', 'HTTPException', 'InvalidURL', 'SSLCertVerificationError',
 )
 FIXED_PROTOCOL_LITERALS = {
-    'render.py': frozenset(('CISA required action: ', 'requiredAction')),
+    'render.py': frozenset(('CISA required action: ', 'requiredAction',
+                            'CISA forensic triage: ', 'forensicTriage')),
 }
 
 
