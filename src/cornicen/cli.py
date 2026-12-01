@@ -56,7 +56,7 @@ EOL_COVERAGE_NOTICE = ('coverage limited: the vendor issues no advisories for un
 
 def _eol_ids(config, document=None, watch_ids=None):
     if document is None:
-        document = _diagnostic_document(config, None)
+        document, _ = _diagnostic_document(config, None)
     return [watch.id for watch in (document[0] if document else ())
             if watch.eol and (not watch_ids or watch.id in watch_ids)]
 
@@ -293,16 +293,31 @@ _ACCEPTS_UNREADABLE = 'accepted: not applied (watch list unreadable)'
 
 def _diagnostic_document(config, store):
     if config is None:
-        return ()
+        return (), None
     # A list R-P17 rejects, or cannot check without the store, reads as unreadable (v0.8.0 output).
     try:
         document = load_document(config.watchlist_path)
         if store is None and any(package_only(watch) for watch in document[0]):
-            return ()
+            return (), None
         validate_watch_transition(store, document[0])
-        return document
+        if config.versions_path is None:
+            return document, None
+        parsed = versionsfile.parse_versions(versionsfile.read_versions(config.versions_path))
+        binding = versionsfile.bind_versions(parsed, document[0])
+        return (binding.effective, document[1]), binding
     except WatchlistError:
-        return ()
+        return (), None
+
+
+def _freshness_rows(binding, now, config):
+    return [{versionsfile.WATCH: watch_id,
+             versionsfile.CONFIRMED: binding.matched[watch_id].confirmed.isoformat()}
+            for watch_id in versionsfile.unconfirmed(binding, now, config.versions_stale_days)]
+
+
+def _print_freshness(binding, now, config):
+    for watch_id in versionsfile.unconfirmed(binding, now, config.versions_stale_days):
+        print(versionsfile.UNCONFIRMED_LINE.format(watch_id, binding.matched[watch_id].confirmed.date()))
 
 
 def _accepted(document, config, store, now):
@@ -386,7 +401,7 @@ def release_check_count(config, store=None, *, document=None):
         if applied is not None:
             return sum(bool(w.get('latest_release')) for w in json.loads(applied))
         if document is None:
-            document = _diagnostic_document(config, store)
+            document, _ = _diagnostic_document(config, store)
         return sum(w.latest_release is not None for w in document[0]) if document else 0
     except (WatchlistError, AttributeError, ValueError, TypeError):
         return 0
@@ -400,10 +415,10 @@ def _status_source(source, store, now, config):
     return state, detail
 
 
-def status_json(store, now, config, *, document=None):
+def status_json(store, now, config, *, document=None, binding=None):
     from cornicen.adapters import status
     if document is None:
-        document = _diagnostic_document(config, store)
+        document, binding = _diagnostic_document(config, store)
     result = dict(schema_version=1, available=False, container_healthy=False,
                   sources={}, adapters=status(config.adapters if config else None), baseline_complete=False, reconcile_at=None, github=github_status(store),
                   release_checks=release_check_count(config, store, document=document))
@@ -431,6 +446,8 @@ def status_json(store, now, config, *, document=None):
     # v0.8.0: an unreadable list leaves `accepted` out and writes nothing to stderr.
     if config is not None and document:
         result['accepted'] = _accepted(document, config, store, now or datetime.now(timezone.utc))
+    if store is not None and binding is not None:
+        result[versionsfile.UNCONFIRMED] = _freshness_rows(binding, now, config)
     print(json.dumps(result, sort_keys=True))
     return 0 if result['available'] else 1
 
@@ -439,13 +456,13 @@ DEFAULT_REPORT_GROUPS = ('baseline-affected', 'baseline-exploited', 'open', 'not
 REPORT_GROUPS = (*DEFAULT_REPORT_GROUPS, 'unknown')
 
 
-def report(store, args, eol_ids=(), config=None, now=None, *, document=None):
+def report(store, args, eol_ids=(), config=None, now=None, *, document=None, binding=None):
     accepted = None
     watches, entries = (), ()
     now = now or datetime.now(timezone.utc)
     if config is not None:
         if document is None:
-            document = _diagnostic_document(config, store)
+            document, binding = _diagnostic_document(config, store)
             eol_ids = _eol_ids(config, document, args.watch)
         if document:
             watches, entries = document
@@ -494,6 +511,9 @@ def report(store, args, eol_ids=(), config=None, now=None, *, document=None):
                 watch_id=row['watch_id'], record_id=row['record_id'], state=row['state'],
                 alias_map_version=row['alias_map_version'], accepted=entry,
                 reason=unknowns.classify(row['evidence'])))
+    if binding is not None:
+        # Report rows do not query cursors. Check that schema before emitting freshness.
+        store.connection.execute(versionsfile.REPORT_CURSORS_PROBE)
     if args.format == 'text':
         totals = report_counts(store.connection, watches, entries, now,
                                config.timezone if config else 'UTC',
@@ -530,6 +550,13 @@ def report(store, args, eol_ids=(), config=None, now=None, *, document=None):
             if args.format == 'jsonl':
                 item.update(schema_version=1, group='unknown')
             print(json.dumps(item, sort_keys=True))
+    if binding is not None:
+        if args.format == 'text':
+            _print_freshness(binding, now, config)
+        else:
+            result = dict(schema_version=1)
+            result[versionsfile.UNCONFIRMED] = _freshness_rows(binding, now, config)
+            print(json.dumps(result, sort_keys=True))
     return 0
 
 
@@ -605,6 +632,7 @@ def main(argv=None):
     eol_ids = []
     notice_file = None
     document = None
+    binding = None
     try:
         if args.command == 'version':
             scheme = Scheme(args.scheme)
@@ -662,6 +690,7 @@ def main(argv=None):
         versions = None
         if running and config.versions_path is not None:
             watches, accepts = load_document(config.watchlist_path)
+            declared_watches = watches
             versions = versionsfile.parse_versions(versionsfile.read_versions(config.versions_path))
             watches = versionsfile.bind_versions(versions, watches).effective
         if not running and not Path(config.db_path).is_file():
@@ -683,7 +712,7 @@ def main(argv=None):
                 eol_ids = _eol_ids(config, watch_ids=getattr(args, 'watch', None))
             raise
         if args.command in ('status', 'report'):
-            document = _diagnostic_document(config, store)
+            document, binding = _diagnostic_document(config, store)
             if args.command == 'report' or not args.json:
                 eol_ids = _eol_ids(config, document, getattr(args, 'watch', None))
         if args.command == 'run':
@@ -709,7 +738,7 @@ def main(argv=None):
             return 0 if healthy else 1
         if args.command == 'status':
             if args.json:
-                return status_json(store, now(), config, document=document)
+                return status_json(store, now(), config, document=document, binding=binding)
             sources = {'cvelist', 'kev', 'epss'}
             sources.update(active_sources(store, config))
             for source in sorted(sources):
@@ -737,11 +766,13 @@ def main(argv=None):
             else:
                 print('accepted: not checked (watch list unreadable)')
             _coverage_notice(eol_ids)
+            if binding is not None:
+                _print_freshness(binding, now(), config)
             return 0
         if args.command == 'outbox':
             return outbox_list(store, args.failed)
         if args.command == 'report':
-            return report(store, args, eol_ids, config, now(), document=document)
+            return report(store, args, eol_ids, config, now(), document=document, binding=binding)
         if args.command == 'db':
             backup(store.connection, args.output)
             print('SQLite backup created: ' + str(args.output))
@@ -763,9 +794,12 @@ def main(argv=None):
                                 ntfy_token=config.ntfy_token, deadman_url=config.deadman_url,
                                 webhook_url=config.webhook_url, webhook_secret=config.webhook_secret)
         engine.release_checker = ReleaseChecker(cvelist)
-        return Scheduler(engine, {'cvelist': cvelist,
-                                  'kev': KevSource(http), 'epss': EpssSource(http, store)},
-                         versions=versions).run()
+        scheduler = Scheduler(engine, {'cvelist': cvelist,
+                                       'kev': KevSource(http), 'epss': EpssSource(http, store)},
+                              versions=versions)
+        if versions is not None:
+            scheduler.declared_watches = declared_watches
+        return scheduler.run()
     except Exception as error:
         if args.command == 'status' and args.json:
             return status_json(None, None, config, document=document)
@@ -784,6 +818,8 @@ def main(argv=None):
             except Exception:
                 # An unavailable inventory must not replace the original failure.
                 pass
+        if binding is not None:
+            watches = (*watches, *binding.effective)
         fixed = error.args[0] if error.args and type(error.args[0]) is FixedDiagnostic else None
         message = safe_message(error, config.ntfy_token if config else None, config.github_token if config else None, config.deadman_url if config else None, config.webhook_url if config else None, config.webhook_secret if config else None)
         error_name = redact_tokens(type(error).__name__, config.ntfy_token if config else None, config.github_token if config else None, config.deadman_url if config else None, config.webhook_url if config else None, config.webhook_secret if config else None)

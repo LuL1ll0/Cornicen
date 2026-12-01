@@ -20,7 +20,7 @@ from cornicen.health import assess, active_sources
 from cornicen.public_text import prepare_inventory, public_text, public_token
 from cornicen.sources.cvelist_gap import ADAPTER, SOURCE as GAP_SOURCE, GapAudit
 from cornicen.store import TransactionAborted
-from cornicen.versionsfile import ParsedVersions, bind_versions
+from cornicen.versionsfile import ParsedVersions, UNCONFIRMED, bind_versions, unconfirmed
 from cornicen.watchlist import load_document, validate_watch_transition, WatchlistError
 
 
@@ -107,6 +107,7 @@ class Scheduler:
     def __init__(self, engine, sources, clock=None, output=print, monotonic=None, *,
                  versions: ParsedVersions | None = None):
         self.versions = versions
+        self.declared_watches = engine.watches if versions is not None else ()
         self.engine, self.sources = engine, sources
         gap_audit = getattr(sources.get('cvelist'), ADAPTER, None)
         self.gap_audit = gap_audit if isinstance(gap_audit, GapAudit) else None
@@ -163,6 +164,7 @@ class Scheduler:
                 raise WatchlistError(['Watchlist changed while reading'])
             validate_watch_transition(self.engine.store, watches, previous=self.engine.watches)
             if self.versions is not None:
+                declared = watches
                 watches = bind_versions(self.versions, watches).effective
         except WatchlistError:
             # Never persist parser errors: they may include private inventory.
@@ -181,6 +183,8 @@ class Scheduler:
             else:
                 engine.reload_watches(watches)
                 engine.accepts = accepts
+            if self.versions is not None:
+                self.declared_watches = declared
             self.watch_stamp = stamp
 
     def _acceptance_stamps(self):
@@ -440,7 +444,13 @@ class Scheduler:
                 github = values
             except Exception:
                 pass
-            inventory = prepare_inventory(self.engine.watches)
+            watches = self.engine.watches
+            freshness = {}
+            if self.versions is not None:
+                watches = (*self.declared_watches, *watches)
+                binding = bind_versions(self.versions, self.declared_watches)
+                freshness[UNCONFIRMED] = len(unconfirmed(binding, now, self.engine.config.versions_stale_days))
+            inventory = prepare_inventory(watches)
             health_details = {}
             withheld = 0
             for name, verdict in health.items():
@@ -456,6 +466,7 @@ class Scheduler:
             deadman = self._deadman_status(self.clock())
             self.output(json.dumps({'time': now.isoformat(), 'sources': statuses,
                                     **gap,
+                                    **freshness,
                                     'deadman': deadman,
                                     'health_details': health_details,
                                     'health_details_withheld': withheld,

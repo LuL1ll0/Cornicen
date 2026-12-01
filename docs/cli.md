@@ -37,9 +37,9 @@ cornicen watch check --file /config/draft.toml --strict --days 90
   annotation and counted separately from other unknown pairs.
   Watch filters exclude dead
   letters because those rows have no watch ID. Text (the default) keeps the
-  existing headings and reports filtered counts. JSONL emits only row objects,
+  existing headings and reports filtered counts. JSONL emits row objects,
   adding `schema_version: 1` and `group` to the existing fields, ordered within
-  each group by watch/CVE (or source/CVE for dead letters). Empty JSONL is empty output.
+  each group by watch/CVE (or source/CVE for dead letters).
   The EOL coverage notice goes to stderr in JSONL mode.
   Coverage follows `--watch` filters regardless of group filters or recorded matches.
   Exports contain private inventory and should stay local.
@@ -89,6 +89,13 @@ order, and EOL remains the leading warning. Urgency and digest ordering do not c
   warnings; default warnings exit 0. Invalid files exit 1 in either mode.
   Neither mode rewrites the active file or persists validation problems.
   `watch check` previews CVE List evidence only and can differ from a live pair decided by vendor advisories.
+
+With `versions_path` set, `status` and `report` read the versions file and watch
+list from disk. Restart the daemon to use changed versions for matching.
+Successful text output labels watches whose confirmations are older
+than `versions_stale_days`. JSON status adds a `versions_unconfirmed` array of
+watch IDs and confirmation times, and JSONL report appends a separate object
+with that array. A report with no rows emits no JSONL unless it has that object.
 
 `status`, text `report`, and `watch check` print this line for each `eol = true`
 watch, prefixed with its watch ID:

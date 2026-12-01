@@ -9,7 +9,7 @@ Library API with no process exit codes. Invalid input raises WatchlistError.
 
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 import os
 from pathlib import Path
 import re
@@ -30,9 +30,12 @@ _READ_ERROR = FixedDiagnostic('Cannot read versions file')
 _FORMAT_ERROR = FixedDiagnostic('Invalid versions file')
 _ENTRY_ERROR = 'Invalid versions file entry {}'
 _INSTALLED = 'installed'
-_WATCH = 'watch'
+WATCH = 'watch'
 _VERSION = 'version'
-_CONFIRMED = 'confirmed'
+CONFIRMED = 'confirmed'
+UNCONFIRMED = 'versions_unconfirmed'
+UNCONFIRMED_LINE = 'version unconfirmed: {} (since {})'
+REPORT_CURSORS_PROBE = 'SELECT 1 FROM cursors LIMIT 0'
 
 
 @dataclass(frozen=True)
@@ -87,9 +90,9 @@ def parse_versions(data: bytes) -> ParsedVersions:
         raise WatchlistError([_FORMAT_ERROR]) from None
     entries = {}
     for number, row in enumerate(rows, 1):
-        if not isinstance(row, dict) or row.keys() != {_WATCH, _VERSION, _CONFIRMED}:
+        if not isinstance(row, dict) or row.keys() != {WATCH, _VERSION, CONFIRMED}:
             raise _entry_error(number) from None
-        watch_id, version, confirmed = row[_WATCH], row[_VERSION], row[_CONFIRMED]
+        watch_id, version, confirmed = row[WATCH], row[_VERSION], row[CONFIRMED]
         if (not isinstance(watch_id, str) or not re.fullmatch(WATCH_ID_PATTERN, watch_id)
                 or watch_id.casefold() in entries or not isinstance(version, str) or not version.strip()
                 or not isinstance(confirmed, datetime) or confirmed.tzinfo is None):
@@ -117,3 +120,9 @@ def bind_versions(parsed: ParsedVersions, declared: tuple[Watch, ...]) -> Bindin
     effective = tuple(replace(watch, version=matched[watch.id].version)
                       if watch.id in matched else watch for watch in declared)
     return Binding(effective, MappingProxyType(matched), len(parsed.entries) - len(matched))
+
+
+def unconfirmed(binding: Binding, now: datetime, stale_days: int) -> tuple[str, ...]:
+    age = timedelta(days=stale_days)
+    return tuple(sorted(watch_id for watch_id, entry in binding.matched.items()
+                        if now - entry.confirmed > age))

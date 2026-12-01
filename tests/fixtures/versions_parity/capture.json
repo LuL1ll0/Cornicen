@@ -1,0 +1,840 @@
+{
+  "heartbeat": {
+    "deadman": "off",
+    "events": 0,
+    "github": {
+      "auth": "none",
+      "limit": null,
+      "observed_at": null,
+      "remaining": null,
+      "reset": null
+    },
+    "health_details": {
+      "cvelist": "Complete fetch; content age within source policy",
+      "epss": "Complete fetch; content age within source policy",
+      "kev": "Complete fetch; catalog 0 days old",
+      "projection": "incomplete",
+      "watchlist": "No fetch failure"
+    },
+    "health_details_withheld": 0,
+    "ingested": {
+      "cvelist": 0,
+      "epss": 0,
+      "kev": 0
+    },
+    "pending": 0,
+    "report": {
+      "accepted": 0,
+      "affected": 0,
+      "dead_letters": 0,
+      "exploited_unknown": 0,
+      "open": 1
+    },
+    "sent": 1,
+    "sources": {
+      "cvelist": "healthy",
+      "epss": "healthy",
+      "kev": "healthy",
+      "watchlist": "healthy"
+    },
+    "time": "2099-05-02T08:00:00+00:00"
+  },
+  "ntfy": {
+    "body": "Cornicen: CVE-2099-9342 \u2014 Example package (examplepkg 93.4.2)\nWhy: new match\nKEV: not listed\nSSVC: not assessed\nEPSS 1.0% (10th pct, 2099-05-02)\nMatch: CNA affected examplepkg: 93.4.2 \u2014 affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9342\nCVE title: unknown\nCNA CVSS score: unknown",
+    "headers": {
+      "Content-Type": "text/plain; charset=utf-8",
+      "Priority": "3",
+      "Tags": "information_source",
+      "Title": "Cornicen digest: 1 items",
+      "X-Cornicen-Event": "digest-d4735e3a265e16eee03f5971"
+    },
+    "url": "https://notify.example.invalid/examplepkg"
+  },
+  "release": {
+    "user_agent": "Cornicen/0.12.0 (+https://github.com/<owner>/cornicen)",
+    "version": "0.12.0"
+  },
+  "report": {
+    "code": 0,
+    "stderr": "",
+    "stdout": "{\"accepted\": null, \"alias_map_version\": \"2026-11-03.2-400787a2\", \"group\": \"open\", \"record_id\": \"CVE-2099-9342\", \"schema_version\": 1, \"state\": \"affected\", \"watch_id\": \"examplepkg\"}\n"
+  },
+  "report_text": {
+    "code": 0,
+    "stderr": "",
+    "stdout": "Summary: Baseline: affected: 0; Baseline: exploited (unknown version): 0; Open matches: 1; Not affected (recorded, no alert): 0; Dead letters: 0\nBaseline: affected:\nBaseline: exploited (unknown version):\nOpen matches:\n{\"accepted\": null, \"alias_map_version\": \"2026-11-03.2-400787a2\", \"record_id\": \"CVE-2099-9342\", \"state\": \"affected\", \"watch_id\": \"examplepkg\"}\nNot affected (recorded, no alert):\nDead letters:\n"
+  },
+  "run": {
+    "code": 0,
+    "stderr": "",
+    "stdout": ""
+  },
+  "run_unexpected_argument": {
+    "code": 2,
+    "stderr": "usage: cornicen [--config CONFIG] run\n",
+    "stdout": ""
+  },
+  "status_json": {
+    "code": 0,
+    "stderr": "",
+    "stdout": "{\"accepted\": [], \"adapters\": {\"cisco\": {\"effective\": false, \"gate\": \"not met\", \"gate_name\": \"C\", \"setting\": false}, \"debian\": {\"effective\": false, \"gate\": \"not met\", \"gate_name\": \"D\", \"setting\": false}, \"github\": {\"effective\": false, \"gate\": \"not met\", \"gate_name\": \"G\", \"setting\": true}, \"msrc\": {\"effective\": false, \"gate\": \"not met\", \"gate_name\": \"M\", \"setting\": false}, \"synology\": {\"effective\": false, \"gate\": \"not met\", \"gate_name\": \"S\", \"setting\": false}, \"ubuntu\": {\"effective\": false, \"gate\": \"not met\", \"gate_name\": \"U\", \"setting\": false}}, \"available\": true, \"baseline_complete\": true, \"container_healthy\": false, \"github\": {\"auth\": \"none\", \"problem\": null, \"rate_limit\": null}, \"reconcile_at\": null, \"release_checks\": 0, \"schema_version\": 1, \"sources\": {\"cvelist\": {\"content_time\": \"2099-05-02T07:00:00+00:00\", \"cursor\": \"example-next\", \"detail\": \"Complete fetch; content age within source policy\", \"state\": \"healthy\"}, \"epss\": {\"content_time\": \"2099-05-02T07:00:00+00:00\", \"cursor\": \"example-base\", \"detail\": \"Complete fetch; content age within source policy\", \"state\": \"healthy\"}, \"kev\": {\"content_time\": \"2099-05-02T07:00:00+00:00\", \"cursor\": \"example-base\", \"detail\": \"Complete fetch; catalog 0 days old\", \"state\": \"healthy\"}, \"projection\": {\"content_time\": null, \"cursor\": null, \"detail\": \"incomplete\", \"state\": \"unhealthy\"}}}\n"
+  },
+  "status_text": {
+    "code": 0,
+    "stderr": "",
+    "stdout": "cvelist: healthy; Complete fetch; content age within source policy\nepss: healthy; Complete fetch; content age within source policy\nkev: healthy; Complete fetch; catalog 0 days old\nprojection: unhealthy; incomplete\nrelease checks: 0\ngithub: unauthenticated; rate limit not seen yet; advisory adapter: disabled: gate G not met (setting on)\nsynology: disabled: gate S not met (setting off)\ndebian: disabled: gate D not met (setting off)\nubuntu: disabled: gate U not met (setting off)\nmsrc: disabled: gate M not met (setting off)\ncisco: disabled: gate C not met (setting off)\ncontainer: unhealthy\nreconcile: none\naccepted: 0 active, 0 lapsed, 0 unknown watch\n"
+  },
+  "store": {
+    "rows": {
+      "adapter_retries": [],
+      "adapter_state": [],
+      "advisories": [],
+      "advisory_evidence": [],
+      "advisory_shells": [],
+      "advisory_support": [],
+      "affected_latches": [],
+      "baseline_members": [],
+      "coverage_inheritance": [],
+      "cursors": [
+        [
+          "cvelist",
+          "example-next",
+          "2099-05-02T07:00:00+00:00"
+        ],
+        [
+          "epss",
+          "example-base",
+          "2099-05-02T07:00:00+00:00"
+        ],
+        [
+          "kev",
+          "example-base",
+          "2099-05-02T07:00:00+00:00"
+        ]
+      ],
+      "dead_letters": [],
+      "delivery_coverage": [],
+      "epss": [
+        [
+          "CVE-2099-9342",
+          0.01,
+          0.1,
+          "2099-05-02"
+        ]
+      ],
+      "epss_crossing_scores": [
+        [
+          "CVE-2099-9342",
+          0.01,
+          0.1,
+          "2099-05-02"
+        ]
+      ],
+      "epss_crossings": [
+        [
+          "examplepkg",
+          "CVE-2099-9342",
+          1,
+          0,
+          0,
+          0.1,
+          0.8
+        ]
+      ],
+      "events": [
+        [
+          "examplepkg|CVE-2099-9342|new match|1",
+          "examplepkg",
+          "CVE-2099-9342",
+          "new match",
+          1,
+          "2099-05-02T07:00:00+00:00"
+        ],
+        [
+          "|baseline|baseline|1",
+          "",
+          "baseline",
+          "baseline",
+          1,
+          "2099-05-02T07:00:00+00:00"
+        ]
+      ],
+      "gap_ledger": [],
+      "health": [
+        [
+          "cvelist",
+          "healthy",
+          "2099-05-02T07:00:00+00:00",
+          "Complete ingest"
+        ],
+        [
+          "epss",
+          "healthy",
+          "2099-05-02T07:00:00+00:00",
+          "Complete ingest"
+        ],
+        [
+          "kev",
+          "healthy",
+          "2099-05-02T07:00:00+00:00",
+          "Complete ingest"
+        ],
+        [
+          "projection",
+          "unhealthy",
+          "2099-05-02T07:00:00+00:00",
+          "incomplete"
+        ]
+      ],
+      "http_cache": [],
+      "identity_redirects": [],
+      "invalid_revisions": [],
+      "kev": [],
+      "kev_seen": [],
+      "manifest_members": [],
+      "manifests": [],
+      "meta": [
+        [
+          "adapter_schema_version",
+          "1"
+        ],
+        [
+          "alias_map_version",
+          "2026-11-03.2-400787a2"
+        ],
+        [
+          "applied_aliases_hash",
+          "0234834f67b9bbe565335e49997786e2f1223b0a120c5b97b917e5f0a93ab9f7"
+        ],
+        [
+          "applied_matching_revision",
+          "3"
+        ],
+        [
+          "applied_watches",
+          "[{\"eol\":false,\"id\":\"examplepkg\",\"match\":[[\"examplecorp\",\"examplepkg\"]],\"name\":\"Example package\",\"product_only\":[],\"scheme\":\"semver\",\"version\":\"93.4.2\"}]"
+        ],
+        [
+          "applied_watches_hash",
+          "550afc2a1bddc19791545896e3af6990c8d4361a48e80ffee0321c6370ac49fa"
+        ],
+        [
+          "baseline_complete",
+          "1"
+        ],
+        [
+          "bootstrap_started_at",
+          "2099-05-02T07:00:00+00:00"
+        ],
+        [
+          "committed_cve:snapshot:2099-05-02T07:00:00+00:00",
+          "1"
+        ],
+        [
+          "complete:cvelist",
+          "1"
+        ],
+        [
+          "complete:epss",
+          "1"
+        ],
+        [
+          "complete:kev",
+          "1"
+        ],
+        [
+          "cvelist_release_position",
+          "2099-05-02T00:00:00+00:00"
+        ],
+        [
+          "cvelist_snapshot_complete",
+          "1"
+        ],
+        [
+          "cvelist_snapshot_cutoff",
+          "2099-05-02T07:00:00+00:00"
+        ],
+        [
+          "github_auth",
+          "none"
+        ],
+        [
+          "kev_initialized",
+          "1"
+        ],
+        [
+          "last_epss_row_count",
+          "1"
+        ],
+        [
+          "outbox_event_keys_version",
+          "1"
+        ],
+        [
+          "record_baseline:CVE-2099-9342",
+          ""
+        ],
+        [
+          "record_projection_version",
+          "1"
+        ],
+        [
+          "schema_version",
+          "1"
+        ]
+      ],
+      "outbox": [
+        [
+          1,
+          "|baseline",
+          "normal",
+          "[\"baseline\"]",
+          "{\"record_id\": \"baseline\", \"detail\": \"baseline: 0 historical matches, 0 exploited \\u2014 run `cornicen report`\"}",
+          "2099-05-02T07:00:00+00:00",
+          1,
+          null,
+          "2099-05-02T07:00:00+00:00",
+          "2099-05-02T07:00:00+00:00",
+          0
+        ],
+        [
+          2,
+          "examplepkg|CVE-2099-9342",
+          "normal",
+          "[\"new match\"]",
+          "{\"severity\": 0, \"watch_id\": \"examplepkg\", \"record_id\": \"CVE-2099-9342\", \"name\": \"Example package\", \"product\": \"examplepkg\", \"version\": \"93.4.2\", \"eol\": false, \"state\": \"affected\", \"evidence\": \"CNA affected examplepkg: 93.4.2\", \"confidence\": \"high\", \"kev\": null, \"ssvc\": {}, \"epss\": {\"score\": 0.01, \"pct\": 0.1, \"date\": \"2099-05-02\"}, \"epss_threshold\": 0.1, \"cve_title\": null, \"cna_cvss_score\": null, \"episode\": 1}",
+          "2099-05-02T08:00:00+00:00",
+          1,
+          null,
+          "2099-05-02T08:00:00+00:00",
+          "2099-05-02T07:00:00+00:00",
+          0
+        ]
+      ],
+      "outbox_event_keys": [],
+      "pairs": [
+        [
+          "examplepkg",
+          "CVE-2099-9342",
+          "affected",
+          1,
+          0,
+          0,
+          1,
+          "CNA affected examplepkg: 93.4.2",
+          "high",
+          "2026-11-03.2-400787a2"
+        ]
+      ],
+      "quarantine": [],
+      "records": [
+        [
+          "CVE-2099-9342",
+          "{\"cveMetadata\": {\"cveId\": \"CVE-2099-9342\", \"state\": \"PUBLISHED\"}, \"containers\": {\"cna\": {\"affected\": [{\"vendor\": \"examplecorp\", \"product\": \"examplepkg\", \"defaultStatus\": \"unaffected\", \"versions\": [{\"version\": \"93.4.2\", \"status\": \"affected\"}]}]}}}",
+          "2099-05-02T07:00:00+00:00"
+        ]
+      ],
+      "resource_cache": [],
+      "retry_queue": [],
+      "source_health": [],
+      "sqlite_sequence": [
+        [
+          "outbox",
+          2
+        ]
+      ],
+      "staged_containers": []
+    },
+    "schema": [
+      [
+        "index",
+        "advisory_evidence_identity",
+        "advisory_evidence",
+        "CREATE INDEX advisory_evidence_identity ON advisory_evidence(identity)"
+      ],
+      [
+        "index",
+        "advisory_evidence_record",
+        "advisory_evidence",
+        "CREATE INDEX advisory_evidence_record ON advisory_evidence(source, source_id)"
+      ],
+      [
+        "index",
+        "advisory_shells_identity",
+        "advisory_shells",
+        "CREATE INDEX advisory_shells_identity ON advisory_shells(identity)"
+      ],
+      [
+        "index",
+        "advisory_support_identity",
+        "advisory_support",
+        "CREATE INDEX advisory_support_identity ON advisory_support(identity)"
+      ],
+      [
+        "index",
+        "dead_letters_record",
+        "dead_letters",
+        "CREATE INDEX dead_letters_record ON dead_letters(record_id)"
+      ],
+      [
+        "index",
+        "events_episode",
+        "events",
+        "CREATE INDEX events_episode ON events(watch_id,record_id,episode)"
+      ],
+      [
+        "index",
+        "manifest_members_cursor",
+        "manifest_members",
+        "CREATE INDEX manifest_members_cursor ON manifest_members(source,source_id,digest)"
+      ],
+      [
+        "index",
+        "outbox_dirty",
+        "outbox",
+        "CREATE INDEX outbox_dirty ON outbox(id) WHERE sent_at IS NULL AND dirty=1"
+      ],
+      [
+        "index",
+        "outbox_pending_pair",
+        "outbox",
+        "CREATE UNIQUE INDEX outbox_pending_pair ON outbox(pair_key) WHERE sent_at IS NULL"
+      ],
+      [
+        "index",
+        "outbox_pending_record",
+        "outbox",
+        "CREATE INDEX outbox_pending_record\n                ON outbox(CAST(json_extract(body_json,'$.record_id') AS TEXT)) WHERE sent_at IS NULL"
+      ],
+      [
+        "index",
+        "outbox_ready",
+        "outbox",
+        "CREATE INDEX outbox_ready\n                ON outbox(max(due_at,coalesce(next_attempt_at,due_at))) WHERE sent_at IS NULL"
+      ],
+      [
+        "index",
+        "pairs_record",
+        "pairs",
+        "CREATE INDEX pairs_record ON pairs(record_id)"
+      ],
+      [
+        "index",
+        "records_ingested",
+        "records",
+        "CREATE INDEX records_ingested ON records(ingested_at)"
+      ],
+      [
+        "index",
+        "retry_queue_record",
+        "retry_queue",
+        "CREATE INDEX retry_queue_record ON retry_queue(record_id)"
+      ],
+      [
+        "index",
+        "sqlite_autoindex_adapter_retries_1",
+        "adapter_retries",
+        null
+      ],
+      [
+        "index",
+        "sqlite_autoindex_adapter_state_1",
+        "adapter_state",
+        null
+      ],
+      [
+        "index",
+        "sqlite_autoindex_advisories_1",
+        "advisories",
+        null
+      ],
+      [
+        "index",
+        "sqlite_autoindex_advisory_shells_1",
+        "advisory_shells",
+        null
+      ],
+      [
+        "index",
+        "sqlite_autoindex_advisory_support_1",
+        "advisory_support",
+        null
+      ],
+      [
+        "index",
+        "sqlite_autoindex_affected_latches_1",
+        "affected_latches",
+        null
+      ],
+      [
+        "index",
+        "sqlite_autoindex_coverage_inheritance_1",
+        "coverage_inheritance",
+        null
+      ],
+      [
+        "index",
+        "sqlite_autoindex_cursors_1",
+        "cursors",
+        null
+      ],
+      [
+        "index",
+        "sqlite_autoindex_dead_letters_1",
+        "dead_letters",
+        null
+      ],
+      [
+        "index",
+        "sqlite_autoindex_delivery_coverage_1",
+        "delivery_coverage",
+        null
+      ],
+      [
+        "index",
+        "sqlite_autoindex_epss_1",
+        "epss",
+        null
+      ],
+      [
+        "index",
+        "sqlite_autoindex_epss_crossing_scores_1",
+        "epss_crossing_scores",
+        null
+      ],
+      [
+        "index",
+        "sqlite_autoindex_epss_crossings_1",
+        "epss_crossings",
+        null
+      ],
+      [
+        "index",
+        "sqlite_autoindex_events_1",
+        "events",
+        null
+      ],
+      [
+        "index",
+        "sqlite_autoindex_gap_ledger_1",
+        "gap_ledger",
+        null
+      ],
+      [
+        "index",
+        "sqlite_autoindex_health_1",
+        "health",
+        null
+      ],
+      [
+        "index",
+        "sqlite_autoindex_http_cache_1",
+        "http_cache",
+        null
+      ],
+      [
+        "index",
+        "sqlite_autoindex_identity_redirects_1",
+        "identity_redirects",
+        null
+      ],
+      [
+        "index",
+        "sqlite_autoindex_invalid_revisions_1",
+        "invalid_revisions",
+        null
+      ],
+      [
+        "index",
+        "sqlite_autoindex_kev_1",
+        "kev",
+        null
+      ],
+      [
+        "index",
+        "sqlite_autoindex_kev_seen_1",
+        "kev_seen",
+        null
+      ],
+      [
+        "index",
+        "sqlite_autoindex_manifests_1",
+        "manifests",
+        null
+      ],
+      [
+        "index",
+        "sqlite_autoindex_meta_1",
+        "meta",
+        null
+      ],
+      [
+        "index",
+        "sqlite_autoindex_pairs_1",
+        "pairs",
+        null
+      ],
+      [
+        "index",
+        "sqlite_autoindex_quarantine_1",
+        "quarantine",
+        null
+      ],
+      [
+        "index",
+        "sqlite_autoindex_records_1",
+        "records",
+        null
+      ],
+      [
+        "index",
+        "sqlite_autoindex_resource_cache_1",
+        "resource_cache",
+        null
+      ],
+      [
+        "index",
+        "sqlite_autoindex_retry_queue_1",
+        "retry_queue",
+        null
+      ],
+      [
+        "index",
+        "sqlite_autoindex_source_health_1",
+        "source_health",
+        null
+      ],
+      [
+        "index",
+        "sqlite_autoindex_staged_containers_1",
+        "staged_containers",
+        null
+      ],
+      [
+        "table",
+        "adapter_retries",
+        "adapter_retries",
+        "CREATE TABLE adapter_retries(source TEXT, resource TEXT, attempts INTEGER, next_attempt_at TEXT, last_error TEXT, PRIMARY KEY(source,resource))"
+      ],
+      [
+        "table",
+        "adapter_state",
+        "adapter_state",
+        "CREATE TABLE adapter_state(source TEXT PRIMARY KEY, cursor_tick TEXT, cursor_digest TEXT, cutoff TEXT, baseline_members TEXT, baseline_complete INTEGER NOT NULL DEFAULT 0, rebaselined_at TEXT)"
+      ],
+      [
+        "table",
+        "advisories",
+        "advisories",
+        "CREATE TABLE advisories(source TEXT, source_id TEXT, revision TEXT, digest TEXT, json TEXT, observed_at TEXT, published TEXT, updated TEXT, state TEXT CHECK(state IN ('active','withdrawn','quarantined')), PRIMARY KEY(source,source_id))"
+      ],
+      [
+        "table",
+        "advisory_evidence",
+        "advisory_evidence",
+        "CREATE TABLE advisory_evidence(source TEXT, source_id TEXT, facet TEXT, identity TEXT, release TEXT, package TEXT, platform TEXT, scheme TEXT, \"range\" TEXT, status TEXT, fix TEXT, provenance TEXT)"
+      ],
+      [
+        "table",
+        "advisory_shells",
+        "advisory_shells",
+        "CREATE TABLE advisory_shells(source TEXT, source_id TEXT, identity TEXT, PRIMARY KEY(source,source_id,identity))"
+      ],
+      [
+        "table",
+        "advisory_support",
+        "advisory_support",
+        "CREATE TABLE advisory_support(source TEXT, source_id TEXT, identity TEXT, PRIMARY KEY(source,source_id,identity))"
+      ],
+      [
+        "table",
+        "affected_latches",
+        "affected_latches",
+        "CREATE TABLE affected_latches(watch_id TEXT, record_id TEXT, episode INTEGER, latched INTEGER NOT NULL DEFAULT 0 CHECK(latched IN (0,1)), PRIMARY KEY(watch_id,record_id,episode))"
+      ],
+      [
+        "table",
+        "baseline_members",
+        "baseline_members",
+        "CREATE TABLE baseline_members(source TEXT, source_id TEXT, PRIMARY KEY(source,source_id)) WITHOUT ROWID"
+      ],
+      [
+        "table",
+        "coverage_inheritance",
+        "coverage_inheritance",
+        "CREATE TABLE coverage_inheritance(child_id TEXT, parent_id TEXT, watch_id TEXT, reason TEXT, episode INTEGER, PRIMARY KEY(child_id,parent_id,watch_id,reason,episode))"
+      ],
+      [
+        "table",
+        "cursors",
+        "cursors",
+        "CREATE TABLE cursors(source TEXT PRIMARY KEY, value TEXT, content_time TEXT)"
+      ],
+      [
+        "table",
+        "dead_letters",
+        "dead_letters",
+        "CREATE TABLE dead_letters(\n                    source TEXT NOT NULL, record_id TEXT NOT NULL, attempts INTEGER NOT NULL,\n                    next_attempt_at TEXT NOT NULL, last_error TEXT NOT NULL, version TEXT NOT NULL,\n                    PRIMARY KEY(source,record_id))"
+      ],
+      [
+        "table",
+        "delivery_coverage",
+        "delivery_coverage",
+        "CREATE TABLE delivery_coverage(watch_id TEXT, canonical_id TEXT, reason TEXT, episode INTEGER, from_id TEXT, delivered_at TEXT, PRIMARY KEY(watch_id,canonical_id,reason,episode,from_id))"
+      ],
+      [
+        "table",
+        "epss",
+        "epss",
+        "CREATE TABLE epss(cve TEXT PRIMARY KEY, score REAL, pct REAL, date TEXT)"
+      ],
+      [
+        "table",
+        "epss_crossing_scores",
+        "epss_crossing_scores",
+        "CREATE TABLE epss_crossing_scores(\n                cve TEXT PRIMARY KEY, score REAL, pct REAL, date TEXT)"
+      ],
+      [
+        "table",
+        "epss_crossings",
+        "epss_crossings",
+        "CREATE TABLE epss_crossings(\n                watch_id TEXT, record_id TEXT, episode INTEGER NOT NULL,\n                fired INTEGER, crossing INTEGER NOT NULL DEFAULT 0, threshold REAL, rearm_ratio REAL,\n                PRIMARY KEY(watch_id,record_id))"
+      ],
+      [
+        "table",
+        "events",
+        "events",
+        "CREATE TABLE events(key TEXT PRIMARY KEY, watch_id TEXT, record_id TEXT,\n                   type TEXT, episode INTEGER, created_at TEXT)"
+      ],
+      [
+        "table",
+        "gap_ledger",
+        "gap_ledger",
+        "CREATE TABLE gap_ledger(source TEXT, opened_at TEXT, reason TEXT, acknowledged_at TEXT, PRIMARY KEY(source,opened_at,reason))"
+      ],
+      [
+        "table",
+        "health",
+        "health",
+        "CREATE TABLE health(source TEXT PRIMARY KEY, state TEXT, since TEXT, detail TEXT)"
+      ],
+      [
+        "table",
+        "http_cache",
+        "http_cache",
+        "CREATE TABLE http_cache(url TEXT PRIMARY KEY, etag TEXT NOT NULL, link TEXT, body BLOB NOT NULL, used_at TEXT NOT NULL)"
+      ],
+      [
+        "table",
+        "identity_redirects",
+        "identity_redirects",
+        "CREATE TABLE identity_redirects(old_id TEXT PRIMARY KEY, new_id TEXT, linked_at TEXT)"
+      ],
+      [
+        "table",
+        "invalid_revisions",
+        "invalid_revisions",
+        "CREATE TABLE invalid_revisions(record_id TEXT PRIMARY KEY, json BLOB NOT NULL)"
+      ],
+      [
+        "table",
+        "kev",
+        "kev",
+        "CREATE TABLE kev(cve TEXT PRIMARY KEY, json TEXT NOT NULL)"
+      ],
+      [
+        "table",
+        "kev_seen",
+        "kev_seen",
+        "CREATE TABLE kev_seen(cve TEXT PRIMARY KEY)"
+      ],
+      [
+        "table",
+        "manifest_members",
+        "manifest_members",
+        "CREATE TABLE manifest_members(source TEXT, resource TEXT, source_id TEXT, digest TEXT, PRIMARY KEY(source,resource,source_id)) WITHOUT ROWID"
+      ],
+      [
+        "table",
+        "manifests",
+        "manifests",
+        "CREATE TABLE manifests(source TEXT, resource TEXT, digest TEXT, members TEXT, fetched_at TEXT, audited_at TEXT, PRIMARY KEY(source,resource))"
+      ],
+      [
+        "table",
+        "meta",
+        "meta",
+        "CREATE TABLE meta(k TEXT PRIMARY KEY, v TEXT NOT NULL)"
+      ],
+      [
+        "table",
+        "outbox",
+        "outbox",
+        "CREATE TABLE outbox(id INTEGER PRIMARY KEY AUTOINCREMENT, pair_key TEXT NOT NULL,\n                   urgency TEXT NOT NULL, reasons_json TEXT NOT NULL, body_json TEXT NOT NULL, due_at TEXT NOT NULL,\n                   attempts INTEGER NOT NULL DEFAULT 0, next_attempt_at TEXT, sent_at TEXT, enqueued_at TEXT, dirty INTEGER NOT NULL DEFAULT 1)"
+      ],
+      [
+        "table",
+        "outbox_event_keys",
+        "outbox_event_keys",
+        "CREATE TABLE outbox_event_keys(\n                outbox_id INTEGER NOT NULL REFERENCES outbox(id) ON DELETE CASCADE,\n                reason TEXT NOT NULL, key TEXT NOT NULL, legacy INTEGER NOT NULL,\n                PRIMARY KEY(outbox_id,reason,key,legacy)) WITHOUT ROWID"
+      ],
+      [
+        "table",
+        "pairs",
+        "pairs",
+        "CREATE TABLE pairs(watch_id TEXT, record_id TEXT, state TEXT NOT NULL,\n                   episode INTEGER NOT NULL, baseline INTEGER NOT NULL, exploited INTEGER NOT NULL DEFAULT 0,\n                   notified INTEGER NOT NULL DEFAULT 0, evidence TEXT, confidence TEXT, alias_map_version TEXT,\n                   PRIMARY KEY(watch_id, record_id))"
+      ],
+      [
+        "table",
+        "quarantine",
+        "quarantine",
+        "CREATE TABLE quarantine(source TEXT, source_id TEXT, reason TEXT, first_at TEXT, last_at TEXT, PRIMARY KEY(source,source_id))"
+      ],
+      [
+        "table",
+        "records",
+        "records",
+        "CREATE TABLE records(id TEXT PRIMARY KEY, json BLOB NOT NULL, ingested_at TEXT NOT NULL)"
+      ],
+      [
+        "table",
+        "resource_cache",
+        "resource_cache",
+        "CREATE TABLE resource_cache(source TEXT, url TEXT, body BLOB, etag TEXT, last_modified TEXT, link_header TEXT, validated_at TEXT, PRIMARY KEY(source,url))"
+      ],
+      [
+        "table",
+        "retry_queue",
+        "retry_queue",
+        "CREATE TABLE retry_queue(\n                    source TEXT NOT NULL, record_id TEXT NOT NULL, attempts INTEGER NOT NULL,\n                    next_attempt_at TEXT NOT NULL, last_error TEXT NOT NULL,\n                    PRIMARY KEY(source,record_id))"
+      ],
+      [
+        "table",
+        "source_health",
+        "source_health",
+        "CREATE TABLE source_health(source TEXT, dimension TEXT CHECK(dimension IN ('fetch','completeness','freshness','audit')), state TEXT, since TEXT, detail TEXT, PRIMARY KEY(source,dimension))"
+      ],
+      [
+        "table",
+        "sqlite_sequence",
+        "sqlite_sequence",
+        "CREATE TABLE sqlite_sequence(name,seq)"
+      ],
+      [
+        "table",
+        "staged_containers",
+        "staged_containers",
+        "CREATE TABLE staged_containers(source TEXT, resource TEXT, path TEXT, digest TEXT, integrity TEXT CHECK(integrity IN ('pending','intact','failed')), staged_at TEXT, PRIMARY KEY(source,resource))"
+      ]
+    ]
+  },
+  "webhook": {
+    "body": "{\"title\":\"Cornicen digest: 1 items\",\"priority\":3,\"body\":\"Cornicen: CVE-2099-9342 \u2014 Example package (examplepkg 93.4.2)\\nWhy: new match\\nKEV: not listed\\nSSVC: not assessed\\nEPSS 1.0% (10th pct, 2099-05-02)\\nMatch: CNA affected examplepkg: 93.4.2 \u2014 affected\\nhttps://www.cve.org/CVERecord?id=CVE-2099-9342\\nCVE title: unknown\\nCNA CVSS score: unknown\",\"cve_ids\":[\"CVE-2099-9342\"]}",
+    "headers": {
+      "Content-Type": "application/json",
+      "X-Cornicen-Signature": "sha256=e71336fb5301e4427719a260871bc7ef333c24fc9bd5183c3b084c55329adacf",
+      "X-Cornicen-Timestamp": "4081392000"
+    },
+    "url": "https://hook.example.invalid/examplepkg"
+  }
+}
