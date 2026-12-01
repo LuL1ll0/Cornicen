@@ -1,0 +1,10 @@
+{
+  "single/action": "\n\nUnknown applicability (not alerting): 1 pairs on 1 watches\nWhy: no version data 1\nFable sensor (Fiction:Sensor 8.2.1): 1 — no version data 1\n  CVE-2099-9040",
+  "single/no-kev": "\n\nUnknown applicability (not alerting): 1 pairs on 1 watches\nWhy: no version data 1\nFable sensor (Fiction:Sensor 8.2.1): 1 — no version data 1\n  CVE-2099-9040",
+  "single/no-key": "\n\nUnknown applicability (not alerting): 1 pairs on 1 watches\nWhy: no version data 1\nFable sensor (Fiction:Sensor 8.2.1): 1 — no version data 1\n  CVE-2099-9040",
+  "single/no-reason": "\n\nUnknown applicability (not alerting): 1 pairs on 1 watches\nWhy: no version data 1\nFable sensor (Fiction:Sensor 8.2.1): 1 — no version data 1\n  CVE-2099-9040",
+  "grouped/action": "\n\nUnknown applicability (not alerting): 1 pairs on 1 watches\nWhy: no version data 1\nFable sensor (Fiction:Sensor 8.2.1): 1 — no version data 1\n  CVE-2099-9040",
+  "grouped/no-kev": "\n\nUnknown applicability (not alerting): 1 pairs on 1 watches\nWhy: no version data 1\nFable sensor (Fiction:Sensor 8.2.1): 1 — no version data 1\n  CVE-2099-9040",
+  "grouped/no-key": "\n\nUnknown applicability (not alerting): 1 pairs on 1 watches\nWhy: no version data 1\nFable sensor (Fiction:Sensor 8.2.1): 1 — no version data 1\n  CVE-2099-9040",
+  "grouped/no-reason": "\n\nUnknown applicability (not alerting): 1 pairs on 1 watches\nWhy: no version data 1\nFable sensor (Fiction:Sensor 8.2.1): 1 — no version data 1\n  CVE-2099-9040"
+}

@@ -1,0 +1,66 @@
+{
+  "alert/action": [
+    "🚨 Cornicen: CVE-2099-9001 — Fable relay (Fiction:Relay 9.8.7)",
+    "Why: new match\nKEV: listed 2099-01-02, CISA due 2099-01-23\nSSVC: not assessed\nEPSS 40% (80th pct, 2099-01-02)\nMatch: invented affected range — affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9001\nCVE title: Invented relay issue\nCNA CVSS score: unknown"
+  ],
+  "alert/no-kev": [
+    "🚨 Cornicen: CVE-2099-9001 — Fable relay (Fiction:Relay 9.8.7)",
+    "Why: new match\nKEV: not listed\nSSVC: not assessed\nEPSS 40% (80th pct, 2099-01-02)\nMatch: invented affected range — affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9001\nCVE title: Invented relay issue\nCNA CVSS score: unknown"
+  ],
+  "alert/no-key": [
+    "🚨 Cornicen: CVE-2099-9001 — Fable relay (Fiction:Relay 9.8.7)",
+    "Why: new match\nKEV: listed 2099-01-02, CISA due 2099-01-23\nSSVC: not assessed\nEPSS 40% (80th pct, 2099-01-02)\nMatch: invented affected range — affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9001\nCVE title: Invented relay issue\nCNA CVSS score: unknown"
+  ],
+  "alert/no-reason": [
+    "🚨 Cornicen: CVE-2099-9001 — Fable relay (Fiction:Relay 9.8.7)",
+    "EPSS threshold crossed: CVE-2099-9001\nWhy: epss_crossed\nKEV: listed 2099-01-02, CISA due 2099-01-23\nSSVC: not assessed\nEPSS 40% (80th pct, 2099-01-02)\nMatch: invented affected range — affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9001\nCVE title: Invented relay issue\nCNA CVSS score: unknown"
+  ],
+  "alert/correction": [
+    "🚨 Cornicen: CVE-2099-9001 — Fable relay (Fiction:Relay 9.8.7)",
+    "Why: correction\nKEV: listed 2099-01-02, CISA due 2099-01-23\nSSVC: not assessed\nEPSS 40% (80th pct, 2099-01-02)\nMatch: invented affected range — affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9001\nCVE title: Invented relay issue\nCNA CVSS score: unknown"
+  ],
+  "alert/lapse": [
+    "🚨 Cornicen: CVE-2099-9001 — Fable relay (Fiction:Relay 9.8.7)",
+    "Why: acceptance lapsed\nAcceptance lapsed (expired): invented exception\nKEV: listed 2099-01-02, CISA due 2099-01-23\nSSVC: not assessed\nEPSS 40% (80th pct, 2099-01-02)\nMatch: invented affected range — affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9001\nCVE title: Invented relay issue\nCNA CVSS score: unknown"
+  ],
+  "alert/mixed-correction": [
+    "🚨 Cornicen: CVE-2099-9001 — Fable relay (Fiction:Relay 9.8.7)",
+    "Why: new match · correction\nKEV: listed 2099-01-02, CISA due 2099-01-23\nSSVC: not assessed\nEPSS 40% (80th pct, 2099-01-02)\nMatch: invented affected range — affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9001\nCVE title: Invented relay issue\nCNA CVSS score: unknown"
+  ],
+  "single/action": [
+    "Cornicen digest: 1 items",
+    "🚨 Cornicen: CVE-2099-9001 — Fable relay (Fiction:Relay 9.8.7)\nWhy: new match\nKEV: listed 2099-01-02, CISA due 2099-01-23\nSSVC: not assessed\nEPSS 40% (80th pct, 2099-01-02)\nMatch: invented affected range — affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9001\nCVE title: Invented relay issue\nCNA CVSS score: unknown"
+  ],
+  "single/no-kev": [
+    "Cornicen digest: 1 items",
+    "🚨 Cornicen: CVE-2099-9001 — Fable relay (Fiction:Relay 9.8.7)\nWhy: new match\nKEV: not listed\nSSVC: not assessed\nEPSS 40% (80th pct, 2099-01-02)\nMatch: invented affected range — affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9001\nCVE title: Invented relay issue\nCNA CVSS score: unknown"
+  ],
+  "single/no-key": [
+    "Cornicen digest: 1 items",
+    "🚨 Cornicen: CVE-2099-9001 — Fable relay (Fiction:Relay 9.8.7)\nWhy: new match\nKEV: listed 2099-01-02, CISA due 2099-01-23\nSSVC: not assessed\nEPSS 40% (80th pct, 2099-01-02)\nMatch: invented affected range — affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9001\nCVE title: Invented relay issue\nCNA CVSS score: unknown"
+  ],
+  "single/no-reason": [
+    "Cornicen digest: 1 items",
+    "🚨 Cornicen: CVE-2099-9001 — Fable relay (Fiction:Relay 9.8.7)\nEPSS threshold crossed: CVE-2099-9001\nWhy: epss_crossed\nKEV: listed 2099-01-02, CISA due 2099-01-23\nSSVC: not assessed\nEPSS 40% (80th pct, 2099-01-02)\nMatch: invented affected range — affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9001\nCVE title: Invented relay issue\nCNA CVSS score: unknown"
+  ],
+  "grouped/action": [
+    "Cornicen digest: 5 items",
+    "5 items on 1 watches: 5 new matches, 1 acceptance lapsed\n\nFable relay (Fiction:Relay 9.8.7): 5 items\n🚨 Cornicen: CVE-2099-9001 — Fable relay (Fiction:Relay 9.8.7)\nWhy: new match\nKEV: listed 2099-01-02, CISA due 2099-01-23\nSSVC: not assessed\nEPSS 40% (80th pct, 2099-01-02)\nMatch: invented affected range — affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9001\nCVE title: Invented relay issue\nCNA CVSS score: unknown\n🚨 Cornicen: CVE-2099-9002 — Fable relay (Fiction:Relay 9.8.7)\nWhy: new match\nKEV: not listed\nSSVC: not assessed\nEPSS 30% (80th pct, 2099-01-02)\nMatch: invented affected range — affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9002\nCVE title: Invented relay issue\nCNA CVSS score: unknown\n🚨 Cornicen: CVE-2099-9003 — Fable relay (Fiction:Relay 9.8.7)\nWhy: new match\nKEV: not listed\nSSVC: not assessed\nEPSS 20% (80th pct, 2099-01-02)\nMatch: invented affected range — affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9003\nCVE title: Invented relay issue\nCNA CVSS score: unknown\n🚨 Cornicen: CVE-2099-9004 — Fable relay (Fiction:Relay 9.8.7)\nWhy: new match · acceptance lapsed\nAcceptance lapsed (expired): invented exception\nKEV: listed 2099-01-02, CISA due 2099-01-23\nSSVC: not assessed\nEPSS 9.999999999999998% (80th pct, 2099-01-02)\nMatch: invented affected range — affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9004\nCVE title: Invented relay issue\nCNA CVSS score: unknown\nCVE-2099-9005 — EPSS 0.0% · affected · KEV listed"
+  ],
+  "grouped/no-kev": [
+    "Cornicen digest: 5 items",
+    "5 items on 1 watches: 5 new matches, 1 acceptance lapsed\n\nFable relay (Fiction:Relay 9.8.7): 5 items\n🚨 Cornicen: CVE-2099-9001 — Fable relay (Fiction:Relay 9.8.7)\nWhy: new match\nKEV: not listed\nSSVC: not assessed\nEPSS 40% (80th pct, 2099-01-02)\nMatch: invented affected range — affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9001\nCVE title: Invented relay issue\nCNA CVSS score: unknown\n🚨 Cornicen: CVE-2099-9002 — Fable relay (Fiction:Relay 9.8.7)\nWhy: new match\nKEV: not listed\nSSVC: not assessed\nEPSS 30% (80th pct, 2099-01-02)\nMatch: invented affected range — affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9002\nCVE title: Invented relay issue\nCNA CVSS score: unknown\n🚨 Cornicen: CVE-2099-9003 — Fable relay (Fiction:Relay 9.8.7)\nWhy: new match\nKEV: not listed\nSSVC: not assessed\nEPSS 20% (80th pct, 2099-01-02)\nMatch: invented affected range — affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9003\nCVE title: Invented relay issue\nCNA CVSS score: unknown\n🚨 Cornicen: CVE-2099-9004 — Fable relay (Fiction:Relay 9.8.7)\nWhy: new match · acceptance lapsed\nAcceptance lapsed (expired): invented exception\nKEV: not listed\nSSVC: not assessed\nEPSS 9.999999999999998% (80th pct, 2099-01-02)\nMatch: invented affected range — affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9004\nCVE title: Invented relay issue\nCNA CVSS score: unknown\nCVE-2099-9005 — EPSS 0.0% · affected · KEV not listed"
+  ],
+  "grouped/no-key": [
+    "Cornicen digest: 5 items",
+    "5 items on 1 watches: 5 new matches, 1 acceptance lapsed\n\nFable relay (Fiction:Relay 9.8.7): 5 items\n🚨 Cornicen: CVE-2099-9001 — Fable relay (Fiction:Relay 9.8.7)\nWhy: new match\nKEV: listed 2099-01-02, CISA due 2099-01-23\nSSVC: not assessed\nEPSS 40% (80th pct, 2099-01-02)\nMatch: invented affected range — affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9001\nCVE title: Invented relay issue\nCNA CVSS score: unknown\n🚨 Cornicen: CVE-2099-9002 — Fable relay (Fiction:Relay 9.8.7)\nWhy: new match\nKEV: not listed\nSSVC: not assessed\nEPSS 30% (80th pct, 2099-01-02)\nMatch: invented affected range — affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9002\nCVE title: Invented relay issue\nCNA CVSS score: unknown\n🚨 Cornicen: CVE-2099-9003 — Fable relay (Fiction:Relay 9.8.7)\nWhy: new match\nKEV: not listed\nSSVC: not assessed\nEPSS 20% (80th pct, 2099-01-02)\nMatch: invented affected range — affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9003\nCVE title: Invented relay issue\nCNA CVSS score: unknown\n🚨 Cornicen: CVE-2099-9004 — Fable relay (Fiction:Relay 9.8.7)\nWhy: new match · acceptance lapsed\nAcceptance lapsed (expired): invented exception\nKEV: listed 2099-01-02, CISA due 2099-01-23\nSSVC: not assessed\nEPSS 9.999999999999998% (80th pct, 2099-01-02)\nMatch: invented affected range — affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9004\nCVE title: Invented relay issue\nCNA CVSS score: unknown\nCVE-2099-9005 — EPSS 0.0% · affected · KEV listed"
+  ],
+  "grouped/no-reason": [
+    "Cornicen digest: 5 items",
+    "5 items on 1 watches: 2 new matches\n\nFable relay (Fiction:Relay 9.8.7): 5 items\n🚨 Cornicen: CVE-2099-9001 — Fable relay (Fiction:Relay 9.8.7)\nEPSS threshold crossed: CVE-2099-9001\nWhy: epss_crossed\nKEV: listed 2099-01-02, CISA due 2099-01-23\nSSVC: not assessed\nEPSS 40% (80th pct, 2099-01-02)\nMatch: invented affected range — affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9001\nCVE title: Invented relay issue\nCNA CVSS score: unknown\n🚨 Cornicen: CVE-2099-9002 — Fable relay (Fiction:Relay 9.8.7)\nWhy: new match\nKEV: not listed\nSSVC: not assessed\nEPSS 30% (80th pct, 2099-01-02)\nMatch: invented affected range — affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9002\nCVE title: Invented relay issue\nCNA CVSS score: unknown\n🚨 Cornicen: CVE-2099-9003 — Fable relay (Fiction:Relay 9.8.7)\nWhy: new match\nKEV: not listed\nSSVC: not assessed\nEPSS 20% (80th pct, 2099-01-02)\nMatch: invented affected range — affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9003\nCVE title: Invented relay issue\nCNA CVSS score: unknown\n🚨 Cornicen: CVE-2099-9004 — Fable relay (Fiction:Relay 9.8.7)\nEPSS threshold crossed: CVE-2099-9004\nWhy: epss_crossed\nAcceptance lapsed (expired): invented exception\nKEV: listed 2099-01-02, CISA due 2099-01-23\nSSVC: not assessed\nEPSS 9.999999999999998% (80th pct, 2099-01-02)\nMatch: invented affected range — affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9004\nCVE title: Invented relay issue\nCNA CVSS score: unknown\nCVE-2099-9005 — EPSS 0.0% · affected · KEV listed"
+  ],
+  "two/action": [
+    "Cornicen digest: 2 items",
+    "2 items on 1 watches: 2 new matches\n\nFable relay (Fiction:Relay 9.8.7): 2 items\n🚨 Cornicen: CVE-2099-9001 — Fable relay (Fiction:Relay 9.8.7)\nWhy: new match\nKEV: listed 2099-01-02, CISA due 2099-01-23\nSSVC: not assessed\nEPSS 40% (80th pct, 2099-01-02)\nMatch: invented affected range — affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9001\nCVE title: Invented relay issue\nCNA CVSS score: unknown\n🚨 Cornicen: CVE-2099-9002 — Fable relay (Fiction:Relay 9.8.7)\nWhy: new match\nKEV: not listed\nSSVC: not assessed\nEPSS 30% (80th pct, 2099-01-02)\nMatch: invented affected range — affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9002\nCVE title: Invented relay issue\nCNA CVSS score: unknown"
+  ]
+}

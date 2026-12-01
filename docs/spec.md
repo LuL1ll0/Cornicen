@@ -323,12 +323,24 @@ Classification is by **where a record came from**, not when it was processed: ev
 ```
 🚨 Cornicen: CVE-2026-1234 — Edge router (openwrt 21.02.7)
 Why: new match · KEV added
-KEV: listed 2026-11-03, CISA due 2026-11-24 · EPSS 37% (97th pct, 2026-11-03)
+KEV: listed 2026-11-03, CISA due 2026-11-24
+CISA required action: Apply mitigations per vendor instructions.
 SSVC (CISA): exploitation active · automatable yes · technical impact total
+EPSS 37% (97th pct, 2026-11-03)
 Match: CNA affected openwrt < 23.05.4 — affected (version range)
 EOL: unsupported by the vendor — fixes unlikely; isolate or replace
 https://www.cve.org/CVERecord?id=CVE-2026-1234
 ```
+
+Full alerts with `new match` or `KEV added`, but no `correction` reason, show
+CISA's required action immediately below the KEV line when the catalog supplies
+usable text. Cornicen replaces Unicode category C characters with spaces,
+collapses whitespace and displays at most 160 Unicode code points. If no text
+remains, it omits the line. This is CISA's advice, not an inferred fix.
+Compact digest lines never show the action.
+
+**Later.** Normalize the KEV date fields separately. They still render as
+supplied by the catalog.
 
 Multi-item digests begin with a summary such as `12 items on 4 watches: 9 new matches, 2 KEV added, 1 correction`.
 Counts come from each item's reasons (a coalesced item can count in several kinds).
@@ -360,10 +372,18 @@ and EOL items always retain their full text, even beyond the first three,
 including the existing `Why: correction`, acceptance-lapsed and EOL warnings.
 Blocks of at most three items have no compact lines. This affects rendering
 only: digest membership, keys, delivery and notified marking are unchanged.
-The ntfy adapter sends the complete UTF-8 body without truncation.
+If no action line is inserted, rendering and delivery bytes are unchanged for
+the same notification input. In mixed digests, the pre-transport text of
+unaffected members is unchanged, but the extra lines can affect footer selection
+and clipping. The ntfy adapter sends the complete UTF-8 body without truncation.
+It tries shorter footers or omits the footer when the body alone fits within
+4,096 bytes but the body with the footer does not. When the body alone exceeds
+4,096 bytes, ntfy keeps the first available footer. Slack and Discord still clip
+the whole formatted message at 4,000 UTF-8 bytes and 4,000 UTF-16LE bytes,
+respectively. The action can therefore displace text from later members.
 
 Fields with no data say so ("EPSS: not yet scored", "Fix: not stated by the CNA").
-The SSVC line follows KEV and shows the three CISA decision points. A partial
+The SSVC line follows the KEV block and shows the three CISA decision points. A partial
 assessment shows `unknown` for missing points; absent assessments, including
 older queued bodies, show `SSVC: not assessed`.
 

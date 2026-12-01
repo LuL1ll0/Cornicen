@@ -130,6 +130,10 @@ def render(n: Notification) -> tuple[str, str, int, list[str]]:
         if kev.get('knownRansomwareCampaignUse') == 'Known':
             text += ' · known ransomware use'
         lines.append(text)
+        if 'correction' not in n.reasons and ('new match' in n.reasons or 'KEV added' in n.reasons):
+            action = kev.get('requiredAction')
+            if isinstance(action, str) and (cleaned := _clean_reason(action)):
+                lines.append('CISA required action: ' + cleaned)
     else:
         lines.append('KEV: not listed')
     ssvc = body.get('ssvc')
