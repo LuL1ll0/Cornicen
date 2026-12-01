@@ -14,6 +14,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import signal
 import sqlite3
 import tempfile
 import unittest
@@ -154,6 +155,7 @@ class EffectiveVersionsTests(unittest.TestCase):
 
         def seed(scheduler):
             engine = scheduler.engine
+            self.assertEqual(engine.watches[0].version, original)
             self.seed(engine, affected)
             if clears:
                 self.clock.now = self.clock.now.replace(hour=8)
@@ -180,9 +182,25 @@ class EffectiveVersionsTests(unittest.TestCase):
             self.assert_state(engine, pair, events, [] if clears else events)
             return before, pair_rows(engine)
 
-        self.overlay.write_text(installed(target))
-        first = self.start(check, enabled=not removing)
+        if removing:
+            with patch.object(versionsfile, 'read_versions', wraps=versionsfile.read_versions) as read:
+                try:
+                    first = self.start(check, enabled=False)
+                finally:
+                    read.assert_not_called()
+        else:
+            self.overlay.write_text(installed(target))
+            first = self.start(check)
         shutil.copyfile(backup, self.db)
+        if removing:
+            self.overlay.unlink()
+            self.watch.write_text(watch(original) + entry)
+
+            def check_original(scheduler):
+                self.assertEqual(scheduler.engine.watches[0].version, original)
+                self.assert_state(scheduler.engine, ('not_affected', 1, 0), [], [])
+
+            self.start(check_original, enabled=False)
         self.watch.write_text(watch(target) + entry)
         second = self.start(check, enabled=False)
         self.assertEqual(first, second)
@@ -305,6 +323,13 @@ class EffectiveVersionsTests(unittest.TestCase):
             read.assert_called_once_with(self.overlay)
 
     def test_startup_refusals(self):
+        # cli.main catches Exception to turn ordinary failures into diagnostics.
+        class FifoTimeout(BaseException):
+            pass
+
+        def timed_out(signum, frame):
+            raise FifoTimeout
+
         failures = {'missing': 'Cannot read versions file', 'directory': 'Cannot read versions file',
                     'fifo': 'Cannot read versions file', 'utf8': 'Invalid versions file',
                     'toml': 'Invalid versions file', 'misfit': 'Invalid versions file entry 1'}
@@ -322,6 +347,8 @@ class EffectiveVersionsTests(unittest.TestCase):
                     if case == 'directory':
                         self.overlay.mkdir()
                     elif case == 'fifo':
+                        if not hasattr(signal, 'SIGALRM'):
+                            self.skipTest('FIFO timeout requires SIGALRM')
                         os.mkfifo(self.overlay)
                     elif case == 'unreadable':
                         self.overlay.touch(mode=0)
@@ -330,7 +357,18 @@ class EffectiveVersionsTests(unittest.TestCase):
                                                   'misfit': installed('93.4').encode()}[case])
                     self.configure(True)
                     with patch.object(cli, 'Store', wraps=cli.Store) as store, patch.object(cli, 'Engine') as engine:
-                        outcome = self.invoke()
+                        if case == 'fifo':
+                            previous = signal.signal(signal.SIGALRM, timed_out)
+                            try:
+                                signal.alarm(2)
+                                outcome = self.invoke()
+                            except FifoTimeout:
+                                self.fail('CLI blocked reading the versions FIFO')
+                            finally:
+                                signal.alarm(0)
+                                signal.signal(signal.SIGALRM, previous)
+                        else:
+                            outcome = self.invoke()
                     store.assert_not_called()
                     engine.assert_not_called()
                     self.assertEqual(outcome, (1, f'command failed: WatchlistError: {message}\n', ''))
