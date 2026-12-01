@@ -283,8 +283,9 @@ class VersionsOperatorTests(unittest.TestCase):
         self.assertEqual(self.invoke_with_closed_stderr(*args),
                          (1, 'command failed: BrokenPipeError: [redacted] 32] [redacted]\n'))
         self.configure()
-        self.assertEqual(self.invoke(*args), (1, diagnostic, ''))
-        self.assertEqual(self.invoke_with_closed_stderr(*args), (1, diagnostic))
+        class_only = 'command failed: TypeError\n'
+        self.assertEqual(self.invoke(*args), (1, class_only, ''))
+        self.assertEqual(self.invoke_with_closed_stderr(*args), (1, class_only))
 
     def test_report_freshness_probe_names_missing_cursors(self):
         self.create_store()
@@ -297,7 +298,7 @@ class VersionsOperatorTests(unittest.TestCase):
                 self.assertEqual(self.invoke(*args, '--format', mode), (0, output, ''))
                 self.configure()
                 self.assertEqual(self.invoke(*args, '--format', mode),
-                                 (1, 'command failed: OperationalError: no such table: cursors\n', ''))
+                                 (1, 'command failed: OperationalError\n', ''))
 
     def test_failed_report_opens_database_once(self):
         self.create_store()
@@ -330,12 +331,59 @@ class VersionsOperatorTests(unittest.TestCase):
         self.assertNotIn(CONFIRMED, result[1])
         self.assertEqual(result, legacy)
 
+    def test_report_first_stdout_write_failure_keeps_coverage_notice(self):
+        self.create_store()
+        self.watch.write_text(watch() + 'eol = true\n')
+
+        class FailsFirstWrite(io.StringIO):
+            attempts = 0
+
+            def write(self, value):
+                self.attempts += 1
+                if self.attempts == 1:
+                    raise BrokenPipeError('example write failure')
+                return super().write(value)
+
+        def invoke():
+            out, err = FailsFirstWrite(), io.StringIO()
+            with redirect_stdout(out), redirect_stderr(err):
+                code = cli.main(['--config', str(self.config), 'report', '--watch', 'examplepkg'])
+            return code, out.getvalue(), err.getvalue()
+
+        self.configure(enabled=False)
+        legacy = invoke()
+        self.assertEqual((legacy[0], legacy[2]), (1, ''))
+        diagnostic, notice = legacy[1].splitlines()
+        self.assertTrue(diagnostic.startswith('command failed: BrokenPipeError: '))
+        self.assertEqual(notice, f'examplepkg: {cli.EOL_COVERAGE_NOTICE}')
+        self.configure()
+        self.assertEqual(invoke(), legacy)
+
     def test_report_failure_during_freshness_redacts_both_version_inventories(self):
         self.create_store()
         self.watch.write_text(watch('expired', scheme='opaque'))
         self.overlay.write_text(installed(version='validation'))
         with patch.object(versionsfile, 'unconfirmed', side_effect=RuntimeError('expired validation')):
-            self.assertEqual(self.invoke('report'), (1, 'command failed: RuntimeError: [redacted]\n', ''))
+            self.assertEqual(self.invoke('report'), (1, 'command failed: RuntimeError\n', ''))
+
+    def test_report_freshness_failure_omits_numeric_and_date_versions(self):
+        self.create_store()
+        args = ('report', '--group', 'open', '--watch', 'examplepkg')
+        for declared, effective in (('123456789', '987654321'), ('2099-01-02', '2099-03-04')):
+            with self.subTest(declared=declared, effective=effective):
+                self.watch.write_text(watch(declared, scheme='opaque'))
+                self.overlay.write_text(installed(version=effective))
+                with patch.object(versionsfile, 'unconfirmed',
+                                  side_effect=RuntimeError(f'{declared} {effective}')) as freshness:
+                    self.configure(enabled=False)
+                    self.assertEqual(self.invoke(*args), (0, 'Summary: Open matches: 0\nOpen matches:\n', ''))
+                    freshness.assert_not_called()
+                    self.configure()
+                    result = self.invoke(*args)
+                    freshness.assert_called_once()
+                self.assertEqual(result, (1, 'command failed: RuntimeError\n', ''))
+                for version in (declared, effective):
+                    self.assertNotIn(version, result[1] + result[2])
 
     def test_invalid_or_incompatible_versions_uses_unreadable_watch_path(self):
         self.create_store()
@@ -375,7 +423,7 @@ class VersionsOperatorTests(unittest.TestCase):
         row, failure = declared[1].splitlines()
         self.assertEqual(json.loads(row)['accepted']['state'], 'active')
         self.assertIn('dead_letters', failure)
-        expected = (1, failure + '\n', declared[2])
+        expected = (1, 'command failed: OperationalError\n', declared[2])
         self.configure()
         self.assertEqual(self.invoke(*args), expected)
         self.overlay.write_text(installed(version='93.4.3'))
@@ -395,7 +443,29 @@ class VersionsOperatorTests(unittest.TestCase):
         self.assertEqual(self.invoke('run'),
                          (1, 'command failed: IntegrityError: [redacted] validation\n', ''))
         self.configure()
-        self.assertEqual(self.invoke('run'), (1, 'command failed: IntegrityError: [redacted]\n', ''))
+        self.assertEqual(self.invoke('run'), (1, 'command failed: IntegrityError\n', ''))
+
+    def test_engine_startup_failure_omits_numeric_and_date_versions(self):
+        self.create_store()
+        for declared, effective in (('123456789', '987654321'), ('2099-01-02', '2099-03-04')):
+            with self.subTest(declared=declared, effective=effective):
+                self.watch.write_text(watch(declared, scheme='opaque'))
+                self.overlay.write_text(installed(version=effective))
+                store = Store(self.db)
+                with closing(store.connection) as db:
+                    db.execute('DROP TRIGGER IF EXISTS example_startup')
+                    db.execute("CREATE TRIGGER example_startup BEFORE INSERT ON meta "
+                               "WHEN NEW.k='alias_map_version' BEGIN "
+                               f"SELECT RAISE(ABORT, '{declared} {effective}'); END")
+
+                self.configure(enabled=False)
+                self.assertEqual(self.invoke('run'),
+                                 (1, f'command failed: IntegrityError: {declared} {effective}\n', ''))
+                self.configure()
+                result = self.invoke('run')
+                self.assertEqual(result, (1, 'command failed: IntegrityError\n', ''))
+                for version in (declared, effective):
+                    self.assertNotIn(version, result[1] + result[2])
 
     def test_failed_cycle_redacts_declared_and_effective_versions(self):
         self.watch.write_text(watch('expired', scheme='opaque'))

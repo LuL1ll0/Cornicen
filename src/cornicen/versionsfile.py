@@ -36,6 +36,7 @@ _VERSION = 'version'
 CONFIRMED = 'confirmed'
 UNCONFIRMED = 'versions_unconfirmed'
 UNCONFIRMED_LINE = 'version unconfirmed: {} (since {})'
+COMMAND_FAILURE = 'command failed: {}'
 REPORT_CURSORS_PROBE = 'SELECT 1 FROM cursors LIMIT 0'
 _REPORT_CURSORS_MISSING = FixedDiagnostic('no such table: cursors')
 
@@ -50,21 +51,24 @@ def probe_report_cursors(connection):
 
 
 class ReportOutput:
-    """Buffer report writes without changing their order across streams."""
+    """Buffer report writes and state changes in their original order."""
 
     def __init__(self):
-        self._writes = []
+        self._operations = []
+
+    def defer(self, operation):
+        self._operations.append(operation)
 
     def stream(self, target):
         def write(text):
-            self._writes.append((target, text))
+            self.defer(lambda: target.write(text))
             return len(text)
 
         return SimpleNamespace(write=write)
 
     def flush(self):
-        for target, text in self._writes:
-            target.write(text)
+        for operation in self._operations:
+            operation()
 
 
 @dataclass(frozen=True)

@@ -67,12 +67,19 @@ def _eol_ids(config, document=None, watch_ids=None):
 _notice_printed = False
 
 
-def _coverage_notice(watch_ids, *, file=None):
-    # Once per invocation: the error path re-prints only if a failure came before the notice.
+def _mark_notice_printed():
     global _notice_printed
+    _notice_printed = True
+
+
+def _coverage_notice(watch_ids, *, file=None, output=None):
+    # Once per invocation: the error path re-prints only if a failure came before the notice.
     if _notice_printed:
         return
-    _notice_printed = True
+    if output is None:
+        _mark_notice_printed()
+    else:
+        output.defer(_mark_notice_printed)
     for watch_id in watch_ids:
         print(f'{watch_id}: {EOL_COVERAGE_NOTICE}', file=file)
 
@@ -468,7 +475,7 @@ DEFAULT_REPORT_GROUPS = ('baseline-affected', 'baseline-exploited', 'open', 'not
 REPORT_GROUPS = (*DEFAULT_REPORT_GROUPS, 'unknown')
 
 
-def report(store, args, eol_ids=(), config=None, now=None, *, document=None, binding=None):
+def report(store, args, eol_ids=(), config=None, now=None, *, document=None, binding=None, output=None):
     accepted = None
     watches, entries = (), ()
     now = now or datetime.now(timezone.utc)
@@ -540,9 +547,9 @@ def report(store, args, eol_ids=(), config=None, now=None, *, document=None, bin
         if accepted:
             counts.append(f"Accepted (not alerting): {totals['accepted'] + unknown_accepted}")
         print('Summary: ' + '; '.join(counts))
-        _coverage_notice(eol_ids)
+        _coverage_notice(eol_ids, output=output)
     else:
-        _coverage_notice(eol_ids, file=sys.stderr)
+        _coverage_notice(eol_ids, file=sys.stderr, output=output)
     if config is not None and accepted is None:
         print(_ACCEPTS_UNREADABLE, file=sys.stderr)
     for group, label, query, params in selected:
@@ -661,6 +668,7 @@ def _command(args, *, config=None):
     operator = is_status or is_report
     overlay = False
     atomic_report = False
+    startup_bound = False
     report_inventory = None
     global _notice_printed
     _notice_printed = False
@@ -733,6 +741,7 @@ def _command(args, *, config=None):
             declared_watches = watches
             versions = versionsfile.parse_versions(versionsfile.read_versions(config.versions_path))
             watches = versionsfile.bind_versions(versions, watches).effective
+            startup_bound = True
         if not running and not Path(config.db_path).is_file():
             if overlay:
                 return 1
@@ -822,7 +831,8 @@ def _command(args, *, config=None):
             with redirect_stdout(output.stream(sys.stdout)), redirect_stderr(output.stream(sys.stderr)):
                 document, binding = _diagnostic_document(config, store, inventory=report_inventory)
                 eol_ids = _eol_ids(config, document, args.watch)
-                code = report(store, args, eol_ids, config, now(), document=document, binding=binding)
+                code = report(store, args, eol_ids, config, now(), document=document,
+                              binding=binding, output=output)
             # Once rendering succeeds, use the legacy error path for stream failures.
             atomic_report = False
             output.flush()
@@ -885,9 +895,13 @@ def _command(args, *, config=None):
                 pass
         if declared_watches:
             watches = (*declared_watches, *watches)
+        error_name = redact_tokens(type(error).__name__, config.ntfy_token if config else None, config.github_token if config else None, config.deadman_url if config else None, config.webhook_url if config else None, config.webhook_secret if config else None)
+        error_name = public_token(error_name, watches) or 'Exception'
+        if atomic_report or startup_bound:
+            print(versionsfile.COMMAND_FAILURE.format(error_name))
+            return 1
         fixed = error.args[0] if error.args and type(error.args[0]) is FixedDiagnostic else None
         message = safe_message(error, config.ntfy_token if config else None, config.github_token if config else None, config.deadman_url if config else None, config.webhook_url if config else None, config.webhook_secret if config else None)
-        error_name = redact_tokens(type(error).__name__, config.ntfy_token if config else None, config.github_token if config else None, config.deadman_url if config else None, config.webhook_url if config else None, config.webhook_secret if config else None)
         if isinstance(error, acceptance.AcceptanceError):
             if type(error.public_message) is FixedDiagnostic:
                 fixed = error.public_message
@@ -903,7 +917,6 @@ def _command(args, *, config=None):
         if isinstance(error, WatchlistError):
             if all(type(problem) is FixedDiagnostic for problem in error.public_problems):
                 fixed = '; '.join(error.public_problems)
-        error_name = public_token(error_name, watches) or 'Exception'
         # Only explicitly fixed diagnostics bypass inventory and secret filters.
         # Alias validation uses a closed grammar because its source is pinned.
         fixed = fixed if fixed is not None else alias_diagnostic(str(error))
@@ -912,8 +925,7 @@ def _command(args, *, config=None):
         else:
             message = public_text(message, watches)
         print(f'command failed: {error_name}: {message}')
-        if not atomic_report:
-            _coverage_notice(eol_ids, file=notice_file)
+        _coverage_notice(eol_ids, file=notice_file)
         return 2 if args.command == 'selftest' else 1
     finally:
         if store is not None:
