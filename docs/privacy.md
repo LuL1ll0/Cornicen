@@ -123,3 +123,8 @@ only repeat a value the record's author already had.
 HMAC authenticates raw request bytes; HTTPS protects them in transit. A native
 service may ignore HMAC headers; use a verifying bridge when required.
 Email forwarding belongs to the ntfy server; Cornicen stores no mail credentials.
+
+A file created by `watch import` contains the operator's package names and
+versions, including data from unrecognised lines in its comments. Cornicen
+creates it with mode 0600. The command prints counts on success and fixed
+diagnostics on known failures. Keep the draft private when copying or sharing it.

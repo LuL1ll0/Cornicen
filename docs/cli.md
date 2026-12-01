@@ -258,3 +258,48 @@ Text `status` shows each adapter's gate and installation setting, for example
 disabled while its release gate is unmet. The single `github:` line retains
 CVE-source authentication/rate status and appends `advisory adapter:` with the
 gate and setting. These are separate uses of the same service.
+
+## Draft watches from a package list
+
+`cornicen watch import --format {pip,rpm,dpkg} --out DRAFT INPUT` reads one
+operator-supplied inventory and creates a new file. Use a directory you control.
+It never replaces an existing file. The draft is written beside the destination
+under a temporary name that includes the destination's name, so a destination
+file name longer than about 230 characters cannot be published (the same limit
+as `db backup`).
+**Choose a different path from the configured live watch list, including aliases
+to that path.** A running daemon picks up a file placed there. Import does not
+read configuration, query the host inventory, open the database, run a package
+manager, follow references, or use the network.
+
+Supply a UTF-8 file of at most 2 MiB and 10,000 items. A leading BOM is
+accepted. NUL bytes are rejected. LF separates physical lines, one trailing CR
+is stripped, and the last line may end at EOF. Blank lines and lines beginning
+with `#` after optional ASCII spaces or tabs do not count as items.
+
+- **pip** accepts `NAME==VERSION` after trimming outer ASCII spaces. The name
+  begins and ends with an ASCII letter or digit and can contain periods,
+  underscores and hyphens. Versions contain ASCII digits in one or more
+  dot-separated components. A trailing backslash marks that item and the next
+  physical line (if an item) as continuations. Includes, options, direct
+  references and other unsupported forms become stubs.
+- **rpm** takes exactly two tab-separated fields from
+  `rpm -qa --qf '%{NAME}\t%{EPOCH}:%{VERSION}-%{RELEASE}\n'`. The name may
+  contain ASCII letters, digits and `._+-`. The epoch is numeric or literal
+  `(none)`. Version and release are nonempty strings of ASCII letters, digits
+  and `._+`, separated by one hyphen.
+- **dpkg** takes tab-separated binary name and Debian version from
+  `dpkg-query -W`, or binary name, source name and version from
+  `dpkg-query -W -f='${binary:Package}\t${source:Package}\t${Version}\n'`.
+  Every item becomes a commented stub for review.
+
+The draft records each item's physical line number. The first representable
+pin for a package supplies the spelling and version. Later pins become stubs.
+Exit 0 prints `items N, watches W, stubs S`, including when all items are
+stubs. Exit 1 indicates a read, validation or publication failure. An existing
+destination prevents publication. Argparse uses exit 2 for invalid arguments.
+
+Draft IDs are placeholders. Keep the live ID when replacing a package-only
+watch. Choose a fresh, unused ID when replacing a live `match` or
+`product_only` watch. With stored state, `watch check --file DRAFT --strict`
+rejects ID reuse with “package only watch requires a new id”.

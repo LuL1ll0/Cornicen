@@ -1,0 +1,12 @@
+﻿ 	# ignored\
+	
+ExamplePkg==93.4\
+-r other.txt
+ExamplePkg==93.4
+examplepkg==93.4
+EXAMPLEPKG==98.1
+-invalid\
+# break\
+fictional-lib==98.1
+examplepkg==bad  ‮⁦\text
+	examplepkg==93.4

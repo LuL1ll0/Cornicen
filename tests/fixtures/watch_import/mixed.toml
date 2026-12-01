@@ -1,0 +1,52 @@
+# Draft watch list. Review before use.
+
+# line 5: watch pip-00005-ExamplePkg
+[[watch]]
+id = "pip-00005-ExamplePkg"
+name = "ExamplePkg"
+version = "93.4"
+scheme = "dotted"
+[[watch.package]]
+collection_url = "https://pypi.python.org"
+package_name = "ExamplePkg"
+[[watch.package]]
+collection_url = "https://pypi.org"
+package_name = "ExamplePkg"
+[[watch.package]]
+collection_url = "https://pypi.org/project/ExamplePkg"
+package_name = "ExamplePkg"
+[[watch.package]]
+collection_url = "https://pypi.org/project/examplepkg"
+package_name = "ExamplePkg"
+
+# line 10: watch pip-00010-fictional-lib
+[[watch]]
+id = "pip-00010-fictional-lib"
+name = "fictional-lib"
+version = "98.1"
+scheme = "dotted"
+[[watch.package]]
+collection_url = "https://pypi.python.org"
+package_name = "fictional-lib"
+[[watch.package]]
+collection_url = "https://pypi.org"
+package_name = "fictional-lib"
+[[watch.package]]
+collection_url = "https://pypi.org/project/fictional-lib"
+package_name = "fictional-lib"
+
+# Not mapped
+# line 3: stub: continuation
+#   name ExamplePkg, version 93.4\u005C
+# line 4: stub: continuation
+#   name -r other.txt
+# line 6: stub: same package and version as line 5
+#   name examplepkg, version 93.4
+# line 7: stub: another version of the package on line 5
+#   name EXAMPLEPKG, version 98.1
+# line 8: stub: continuation
+#   name -invalid\u005C
+# line 11: stub: version not in the supported form
+#   name examplepkg, version bad\u0001\u007F\u0085\u2028\u2029\u202E\u2066\u005Ctext
+# line 12: stub: not an exact pin
+#   name \u0009examplepkg, version 93.4

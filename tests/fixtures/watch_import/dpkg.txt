@@ -1,0 +1,5 @@
+examplepkg:examplearch	93.4-97example
+fictional-lib	example-source	98.1~example9
+wrong
+examplepkg	bad version
+fictional-binary		93.4

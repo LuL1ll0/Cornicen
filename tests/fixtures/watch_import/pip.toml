@@ -1,0 +1,52 @@
+# Draft watch list. Review before use.
+
+# line 2: watch pip-00002-Fictional_Lib
+[[watch]]
+id = "pip-00002-Fictional_Lib"
+name = "Fictional_Lib"
+version = "93.4.2"
+scheme = "dotted"
+[[watch.package]]
+collection_url = "https://pypi.python.org"
+package_name = "Fictional_Lib"
+[[watch.package]]
+collection_url = "https://pypi.python.org"
+package_name = "fictional-lib"
+[[watch.package]]
+collection_url = "https://pypi.org"
+package_name = "Fictional_Lib"
+[[watch.package]]
+collection_url = "https://pypi.org"
+package_name = "fictional-lib"
+[[watch.package]]
+collection_url = "https://pypi.org/project/Fictional_Lib"
+package_name = "Fictional_Lib"
+[[watch.package]]
+collection_url = "https://pypi.org/project/Fictional_Lib"
+package_name = "fictional-lib"
+[[watch.package]]
+collection_url = "https://pypi.org/project/fictional_lib"
+package_name = "Fictional_Lib"
+[[watch.package]]
+collection_url = "https://pypi.org/project/fictional_lib"
+package_name = "fictional-lib"
+[[watch.package]]
+collection_url = "https://pypi.org/project/fictional-lib"
+package_name = "Fictional_Lib"
+[[watch.package]]
+collection_url = "https://pypi.org/project/fictional-lib"
+package_name = "fictional-lib"
+
+# Not mapped
+# line 3: stub: not an exact pin
+#   name examplepkg, version =98.1
+# line 4: stub: not an exact pin
+#   name fictional-, version 93.4
+# line 5: stub: not an exact pin
+#   name examplepkg>=93.4
+# line 6: stub: version not in the supported form
+#   name examplepkg, version 93.4rc9
+# line 7: stub: include or option
+#   name -r other.txt
+# line 8: stub: direct reference
+#   name fictional-lib @ https://example.invalid/lib

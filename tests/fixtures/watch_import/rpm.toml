@@ -1,0 +1,39 @@
+# Draft watch list. Review before use.
+
+# The Red Hat and Fedora package origins are guesses.
+
+# line 1: watch rpm-00001-fictionallib
+[[watch]]
+id = "rpm-00001-fictionallib"
+name = "fictional+lib"
+version = "(none):93.4-97.example"
+scheme = "opaque"
+[[watch.package]]
+collection_url = "https://access.redhat.com/downloads/content/package-browser"
+package_name = "fictional+lib"
+[[watch.package]]
+collection_url = "https://packages.fedoraproject.org"
+package_name = "fictional+lib"
+
+# line 2: watch rpm-00002
+[[watch]]
+id = "rpm-00002"
+name = "+++"
+version = "92:98.1-96"
+scheme = "opaque"
+[[watch.package]]
+collection_url = "https://access.redhat.com/downloads/content/package-browser"
+package_name = "+++"
+[[watch.package]]
+collection_url = "https://packages.fedoraproject.org"
+package_name = "+++"
+
+# Not mapped
+# line 3: stub: same package and version as line 1
+#   name FICTIONAL+LIB, version (none):93.4-97.example
+# line 4: stub: not the documented rpm format
+#   name bad name, version 92:98.1-96
+# line 5: stub: version not in the supported form
+#   name examplepkg, version 93.4
+# line 6: stub: not the documented rpm format
+#   name examplepkg\u0009extra\u0009field

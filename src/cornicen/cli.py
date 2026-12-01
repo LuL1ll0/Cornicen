@@ -23,6 +23,7 @@ from cornicen.applicability import resolve, State
 from cornicen import accept, unknowns
 from cornicen import acceptance
 from cornicen.config import load_config
+from cornicen import importer
 from cornicen.diagnostics import (FixedDiagnostic, alias_diagnostic, file_error,
                                   read_text, toml_error, token_permissions)
 from cornicen.counts import report_counts
@@ -573,6 +574,7 @@ def _parser():
     queue = commands.add_parser('outbox').add_subparsers(dest='outbox_command', required=True)
     queue.add_parser('list').add_argument('--failed', action='store_true')
     watch = commands.add_parser('watch').add_subparsers(dest='watch_command', required=True)
+    importer.register(watch)
     check = watch.add_parser('check')
     check.add_argument('--days', type=int, default=90)
     check.add_argument('--file', type=Path)
@@ -613,6 +615,9 @@ def main(argv=None):
             print('unknown' if relation is None else
                   'less' if relation < 0 else 'greater' if relation > 0 else 'equal')
             return 1 if relation is None else 0
+        if args.command == 'watch' and args.watch_command == importer.COMMAND:
+            print(importer.import_file(args.format, args.input, args.out))
+            return 0
         # Diagnostic processes read daemon state, never the GitHub secret file.
         env = os.environ if args.command == 'run' else {
             key: value for key, value in os.environ.items() if key != 'CORNICEN_GITHUB_TOKEN_FILE'}
@@ -624,7 +629,7 @@ def main(argv=None):
             delivered = _notifier(config).send(n)
             print('delivered' if delivered else 'delivery failed')
             return 0 if delivered else 1
-        if args.command == 'watch':
+        if args.command == 'watch' and args.watch_command == 'check':
             if args.days <= 0:
                 raise ValueError('days must be positive')
             path = args.file if args.file is not None else config.watchlist_path
@@ -756,7 +761,7 @@ def main(argv=None):
     except Exception as error:
         if args.command == 'status' and args.json:
             return status_json(None, None, config, document=document)
-        if (args.command == 'watch' and isinstance(error, WatchlistError)
+        if (args.command == 'watch' and args.watch_command == 'check' and isinstance(error, WatchlistError)
                 and (args.file is not None or args.strict
                      or any(problem.startswith('accept entry ') for problem in error.problems))):
             for problem in error.problems:
