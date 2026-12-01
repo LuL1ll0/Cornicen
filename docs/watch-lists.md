@@ -289,3 +289,64 @@ Use `scheme = "debian"` for Debian packages. With an OSV selector, a Debian
 version such as `93.0.11-1~deb12u1` is a literal version. At most 20 selectors
 are allowed; duplicate selectors are rejected. Ecosystems and packages retain
 their spelling and case. Raspberry Pi OS means Debian base coverage only.
+
+## Reviewing imported package watches
+
+For a pip pin, W is the winning spelling, L its lowercase spelling, and P is
+L with each run of hyphens, underscores or periods replaced by one hyphen.
+The importer emits the following combinations and removes duplicate selector
+pairs after normalisation.
+
+| Collection URL | Package names |
+|---|---|
+| `https://pypi.python.org` | W, P |
+| `https://pypi.org` | W, P |
+| `https://pypi.org/project/{W}` | W, P |
+| `https://pypi.org/project/{L}` | W, P |
+| `https://pypi.org/project/{P}` | W, P |
+
+This gives 3 to 10 selectors. Package-name matching folds case. Project paths
+preserve case, punctuation and escapes. Other mixed-case paths, alternate
+punctuation, unrelated project segments, other registries, and query or
+fragment variants can therefore miss. A trailing slash on these URLs matches.
+The watch stores the bare dotted version.
+
+**Expect low coverage from PyPI selectors alone.** Few CVE records name a PyPI
+collection URL; most Python package vulnerabilities are published under a
+vendor and product name instead. A full CVE List snapshot from November 2026
+held 368 such entries in 418,606 records, and a real 93-package environment
+reached none of them, while a control list of packages that do appear there
+reached 129 records. Treat an imported pip watch as a starting point: add a
+`match` entry with the vendor and product the CVE records use for any package
+you care about.
+
+RPM drafts guess two possible origins, the Red Hat package-browser root and
+the Fedora packages root. Review both against the actual package origin.
+Per-package paths can miss. The watch stores the EVR exactly as printed,
+including its epoch. Opaque comparison normalises case and whitespace and
+compares for equality. It cannot order RPM releases. An identical untyped EVR
+on a vendorless row can resolve affected. A typed RPM row or one with a usable
+vendor and product yields unknown for this package-only watch.
+
+In snapshot `cve_2026-11-03_2000Z`, 2 of 418,606 records named a Debian
+package URL. The importer leaves Debian items for manual review. For example,
+an operator who has independently verified the upstream project and package
+identity could write this watch for an invented Debian-installed package.
+
+```toml
+[[watch]]
+id = "fictional-lib-upstream"
+name = "Fictional Lib"
+version = "93.4.2"
+scheme = "dotted"
+package = [
+  { collection_url = "https://git.example.invalid/fictional-lib", package_name = "fictional-lib" },
+  { collection_url = "https://access.redhat.com/downloads/content/package-browser", package_name = "fictional-lib" },
+]
+```
+
+The dotted version describes the upstream release. The Red Hat selector adds
+identity evidence only where that collection and package name match. A dotted
+watch cannot order Red Hat EVRs. Debian backports can fix a vulnerability
+while retaining the upstream version and produce a false positive. For Debian
+advisories, consider a hand-written `osv` selector on a scoped identity watch.

@@ -1,0 +1,6 @@
+fictional+lib	(none):93.4-97.example
++++	92:98.1-96
+FICTIONAL+LIB	(none):93.4-97.example
+bad name	92:98.1-96
+examplepkg	93.4
+examplepkg	extra	field

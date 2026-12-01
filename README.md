@@ -15,7 +15,7 @@ Cornicen is for homelabs and small networks. You tell it what you run. It watche
   Email uses the ntfy server’s own forwarding; Cornicen stores no mail credentials.
 - **Silent first run.** The first bootstrap records what already matches and sends one summary; after that you hear only about changes.
 
-**Status:** version 0.10.3, pre-1.0 and maintained. Changes land on `main`; the version is in `pyproject.toml`.
+**Status:** version 0.11.0, pre-1.0 and maintained. Changes land on `main`; the version is in `pyproject.toml`.
 
 ## Contents
 
@@ -191,12 +191,15 @@ All of these run inside the container (`docker compose exec cornicen python -m c
 | `report` | Everything that matched, grouped; filter with `--watch`, `--group`, `--format jsonl`. `--group unknown` (opt-in) lists matches whose applicability is unknown, with the reason |
 | `explain CVE --watch ID` | Why one CVE did or didn't match one watch |
 | `watch check` | Validate the watch list and show matches and near misses; `--file`, `--strict` |
+| `watch import --format {pip,rpm,dpkg} --out DRAFT INPUT` | Draft a watch list from a local package list |
 | `outbox list` | Notifications waiting to be sent; `--failed` for retries |
 | `notify test` | Send a test notification |
 | `db backup --output PATH` | Consistent private copy of the database |
 | `version compare A B --scheme S` | How two versions compare under a scheme |
 | `selftest` | Check configured pinned acceptance watches; exit 3 if records are missing |
 | `replay --list FILE` | Check a deployment against CVEs you know should match |
+
+Write the draft to a new path outside the live watch list. Review its watches and commented stubs, then run `watch check --file DRAFT --strict` before merging entries.
 
 Details and exit codes: [docs/cli.md](docs/cli.md). `replay` is covered in [docs/testing.md](docs/testing.md).
 

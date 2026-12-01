@@ -32,7 +32,7 @@ def generate(root=ROOT):
         # Structured audit output has fixed text and typed fields. Its
         # protocol must not broaden the generic diagnostic allowlist.
         if path.relative_to(root / 'src/cornicen').as_posix() in {
-            'gap_protocol.py', 'sources/cvelist_gap.py',
+            'importer.py', 'gap_protocol.py', 'sources/cvelist_gap.py',
         }:
             continue
         tree = ast.parse(path.read_text(encoding='utf-8'))

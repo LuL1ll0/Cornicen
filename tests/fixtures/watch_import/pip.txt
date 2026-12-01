@@ -1,0 +1,8 @@
+# fictional pins
+  Fictional_Lib==93.4.2  
+examplepkg===98.1
+fictional-==93.4
+examplepkg>=93.4
+examplepkg==93.4rc9
+-r other.txt
+fictional-lib @ https://example.invalid/lib
