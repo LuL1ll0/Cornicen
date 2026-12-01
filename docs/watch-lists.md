@@ -100,6 +100,39 @@ healthy and 1 otherwise, including when the database is unavailable.
 Run locally on Python 3.11+ with `PYTHONPATH=src python3 -m cornicen --config
 /path/to/cornicen.toml status`. Runtime dependencies are standard library only.
 
+## Versions file
+
+Set `versions_path` in `cornicen.toml` to a UTF-8 TOML file of at most 1 MiB.
+Add one entry per watch whose installed version you want to supply.
+
+```toml
+[[installed]]
+watch = "examplepkg"
+version = "93.4.2"
+confirmed = 2099-01-02T03:04:05Z
+```
+
+Each entry takes exactly these three keys. Watch IDs match without regard to
+case and must be unique in the file. Give a single installed version valid for
+the watch and an unquoted confirmation time with a UTC offset. An empty file
+is valid.
+
+The daemon reads the versions file at startup. Restart it to apply edits.
+Removing an entry restores that watch's declared version at the next start.
+Removing `versions_path` restores all declared versions at the next start.
+When the watch list reloads, the daemon applies the entries it read at startup.
+It ignores an entry naming no declared watch until the watch list includes it.
+
+A bad versions file refuses the start before Cornicen opens the database.
+The message uses fixed wording such as `Cannot read versions file`,
+`Invalid versions file` or `Invalid versions file entry 1` for the first entry.
+
+Successful `status` and `report` read both files from disk. Their text output
+shows `version unconfirmed: examplepkg (since 2099-01-02)` when a matched
+entry's confirmation is older than `versions_stale_days`. The setting accepts
+whole days from 1 to 3650 and defaults to 14. The label is informational.
+The heartbeat counts unconfirmed watches using the entries loaded at startup.
+
 ## Accept entries
 
 An `[[accept]]` records an explicit decision to hold alerts for one watch/CVE

@@ -80,7 +80,8 @@ Untrusted text in every `command failed: <Type>: <message>` line passes through
 roles, reasons and integer positions are built separately and remain visible even
 when inventory or a secret happens to equal a diagnostic word. File failures name
 the role (config, watch list, aliases_path, acceptance list, acceptance watch
-list or token file), never the path or file contents. Invalid TOML includes
+list, versions file or token file), never the path or file contents. Invalid versions
+file TOML gets the fixed message `Invalid versions file`. Other invalid TOML includes
 line and column when the parser supplies a position, including end of file.
 Recursion failures have no parser position. Watch and accept failures name
 the entry index; unknown keys and duplicate IDs are withheld.
@@ -99,6 +100,10 @@ public messages and nested validation reasons. Unmarked nested errors become
 for locating entries, but omit acceptance CVEs, paths, unknown keys and invalid
 constraint text. Every validation line redacts known ntfy and GitHub secrets,
 including a watch ID that equals a secret. Inventory output from status, report and explain remains operator-only.
+
+The versions file is private inventory, like the watch list. Successful
+`status` and `report` output can show watch IDs and confirmation times from it.
+The heartbeat carries only the count of watches with unconfirmed versions.
 
 ## Webhook destination
 

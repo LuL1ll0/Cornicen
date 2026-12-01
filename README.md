@@ -153,6 +153,8 @@ eol = true                   # optional: the vendor no longer supports this vers
 
 CNAs spell vendors and products inconsistently, so check what actually matches. After the first bootstrap, `watch check --days 90` shows matches and near misses for each watch, so you can find the spelling a CNA uses. Cornicen re-reads the file when it changes, and re-checks edited watches against the CVEs it has stored. Alias changes are re-checked at the next start.
 
+To keep installed versions in a separate file, set `versions_path` and restart Cornicen after edits. See the [versions file format](docs/watch-lists.md#versions-file).
+
 Use `package` to match the collection URL and package name a CNA lists. Cornicen checks the version if either the vendor or the product is missing or unusable. When the entry names both, its versions describe that product's builds, so Cornicen reports that the package was named but leaves applicability unknown. Cornicen uses package selectors only on the plain CVE List route, never when vendor advisories decide a pair.
 
 A package-only watch needs an ID that has never been used, unless it was already package-only.

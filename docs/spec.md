@@ -82,6 +82,13 @@ version  = "4.0.0-example"
 scheme   = "opaque"                 # equality only
 ```
 
+The optional versions file supplies installed versions at startup. A change in
+the effective version re-matches exactly like a hand edit of the watch list's
+`version`. Cornicen treats a bad versions file as a bad watch list and refuses
+to start. On watch-list reload, Cornicen applies the entries it read at startup.
+If an installed version no longer fits its watch, Cornicen rejects the reload
+and keeps the last applied list.
+
 ### Accept entries
 
 `[[accept]]` records a CVE/watch pair, a required trimmed reason (1–200

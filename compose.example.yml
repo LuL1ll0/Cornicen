@@ -13,6 +13,10 @@ services:
       - cornicen-data:/data
       - ./config/cornicen.toml:/config/cornicen.toml:ro
       - ./config/watchlist.toml:/config/watchlist.toml:ro
+      # With versions_path set, also mount the versions file:
+      # - ./config/versions.toml:/config/versions.toml:ro
+      # For atomic file replacement, replace all per-file config binds above with:
+      # - ./config:/config:ro
     environment:
       CORNICEN_NTFY_TOKEN_FILE: /run/secrets/ntfy_token
       # CORNICEN_GITHUB_TOKEN_FILE: /run/secrets/github_token

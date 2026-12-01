@@ -148,7 +148,7 @@ counts them as `Accepted (not alerting): N`. Exploited pairs remain counted and
 show their acceptance. With no accept entries, pair rows still have `accepted: null`;
 dead-letter rows never have this field. If the watch list cannot load, pair rows
 omit it. The text summary keeps its legacy shape when there are no accept entries.
-JSONL stdout contains only rows, with schema version 1.
+JSONL rows and the optional final `versions_unconfirmed` object use schema version 1.
 An unreadable watch file prints `accepted: not applied (watch list unreadable)`
 on stderr in both formats, preserving the legacy text report on stdout.
 
@@ -186,6 +186,9 @@ their own 14 days after expiry.
 
 Each successful minute cycle logs one JSON line. Existing keys `time`, `sources`,
 `ingested`, `events`, `sent` and `pending` retain their shapes.
+
+With `versions_path` set, `versions_unconfirmed` counts current watches whose
+confirmation from the startup file is older than `versions_stale_days`.
 
 `health_details` values are filtered to Cornicen's vocabulary, integers and ISO
 times; withheld text appears as `[redacted]`. Keys that fail the same boundary

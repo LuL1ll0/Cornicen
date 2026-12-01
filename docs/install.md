@@ -29,6 +29,23 @@ manager requires a shared file, explicitly set `allow_shared_token_file = true`
 in config and restrict access to the intended group; this opts out of the mode
 check. Keep private config and secrets directories mode 0700 where possible.
 
+To supply installed versions, create `./config/versions.toml` beside the watch
+list and set `versions_path = "/config/versions.toml"` in `cornicen.toml`.
+Uncomment the optional read-only bind in `compose.yml`.
+
+```yaml
+      # - ./config/versions.toml:/config/versions.toml:ro
+```
+
+If your editor replaces files atomically, replace **all** per-file config binds
+with the directory bind below. Keep the data volume. Give container UID 10001
+access to traverse the directory and read its files. Restart Cornicen to apply
+versions file edits with either mount layout.
+
+```yaml
+      # - ./config:/config:ro
+```
+
 ```sh
 docker compose up --build -d
 docker compose exec cornicen python -m cornicen status
