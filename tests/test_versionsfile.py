@@ -9,6 +9,7 @@ success or 1 on failure.
 
 from dataclasses import replace
 from datetime import UTC, datetime
+import errno
 import os
 from pathlib import Path
 import signal
@@ -60,6 +61,11 @@ class VersionsFileTests(unittest.TestCase):
                 self.assertIs(type(problem), FixedDiagnostic)
         return error
 
+    def assert_fixed_text(self, error, expected):
+        self.assertEqual(str(error), expected)
+        self.assertEqual(list(error.public_problems), [expected])
+        self.assertEqual(public_text(str(error)), expected)
+
     def test_valid_entry(self):
         other = replace(WATCH, id='otherexamplepkg')
         parsed = parse_versions(entry())
@@ -68,6 +74,9 @@ class VersionsFileTests(unittest.TestCase):
         self.assertEqual(binding.unknown, 0)
         self.assertEqual(binding.matched[WATCH.id].confirmed, datetime(2099, 1, 2, 3, 4, 5, tzinfo=UTC))
         offset = parse_versions(entry(confirmed='2099-01-02T04:04:05+01:00'))
+        confirmed = offset.entries[WATCH.id].confirmed
+        self.assertEqual(confirmed, datetime(2099, 1, 2, 3, 4, 5, tzinfo=UTC))
+        self.assertIs(confirmed.tzinfo, UTC)
         self.assertEqual(parsed, offset)
         with self.assertRaises(TypeError):
             parsed.entries['extra'] = parsed.entries[WATCH.id]
@@ -123,6 +132,67 @@ class VersionsFileTests(unittest.TestCase):
         for value in (str(error), *error.public_problems, public_text(str(error))):
             for marker in (watch.id, 'private-example-version', STAMP):
                 self.assertNotIn(marker, value)
+
+    def test_parser_fixed_text(self):
+        cases = (
+            (b'[PRIVATE-MARKER-1', 'Invalid versions file'),
+            (entry() + b'PRIVATE-MARKER-2 = true', 'Invalid versions file entry 1'),
+            (entry().replace(b'"93.4.2"', b'["PRIVATE-MARKER-3"]'), 'Invalid versions file entry 1'),
+        )
+        for data, expected in cases:
+            with self.subTest(data=data):
+                self.assert_fixed_text(self.fixed_error(parse_versions, data), expected)
+
+    def test_path_fixed_text(self):
+        with tempfile.TemporaryDirectory() as directory:
+            parent = Path(directory) / 'PRIVATE-MARKER-4'
+            parent.mkdir()
+            for path in (parent / 'PRIVATE-MARKER-5', parent):
+                with self.subTest(path=path):
+                    self.assert_fixed_text(self.fixed_error(read_versions, path), 'Cannot read versions file')
+
+    def test_read_rejects_file_growing_after_fstat(self):
+        real_open, real_fstat, real_read = os.open, os.fstat, os.read
+        calls = []
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'versions.toml'
+            limit = 1024 * 1024
+            path.write_bytes(b' ' * limit)
+
+            def open_file(name, flags):
+                fd = real_open(name, flags)
+                calls.append(('open', fd))
+                self.assertEqual(name, path)
+                self.assertEqual(flags & os.O_ACCMODE, os.O_RDONLY)
+                required = os.O_NONBLOCK | os.O_CLOEXEC
+                self.assertEqual(flags & required, required)
+                return fd
+
+            def stat_file(fd):
+                calls.append(('fstat', fd))
+                result = real_fstat(fd)
+                self.assertEqual(result.st_size, limit)
+                with path.open('ab') as stream:
+                    stream.write(b' ')
+                return result
+
+            def read_file(fd, size):
+                calls.append(('read', fd))
+                return real_read(fd, size)
+
+            with (patch('os.open', side_effect=open_file),
+                  patch('os.fstat', side_effect=stat_file),
+                  patch('os.read', side_effect=read_file)):
+                error = self.fixed_error(read_versions, path)
+            self.assert_fixed_text(error, 'Cannot read versions file')
+            self.assertGreaterEqual(len(calls), 3)
+            fd = calls[0][1]
+            self.assertEqual(calls[:2], [('open', fd), ('fstat', fd)])
+            for call in calls[2:]:
+                self.assertEqual(call, ('read', fd))
+            with self.assertRaises(OSError) as caught:
+                real_fstat(fd)
+            self.assertEqual(caught.exception.errno, errno.EBADF)
 
     def test_read_size_boundary(self):
         with tempfile.TemporaryDirectory() as directory:
