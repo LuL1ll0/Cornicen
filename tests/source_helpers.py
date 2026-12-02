@@ -100,6 +100,49 @@ def release(day, hour=23):
 
 def expected_projection(record):
     # Independent contract: named subtrees survive exactly; all other data goes.
+    import string
+    import unicodedata
+    from urllib.parse import urlsplit
+
+    def usable_url(url):
+        if (not isinstance(url, str) or len(url) > 512 or not url.startswith('https://')
+                or any(not 33 <= ord(char) <= 126 for char in url)):
+            return False
+        try:
+            parts = urlsplit(url)
+            host = parts.hostname or ''
+            port = parts.port
+        except ValueError:
+            return False
+        if any(char in parts.netloc for char in '@[]') or (port is not None and not 1 <= port <= 65535):
+            return False
+        labels = host.split('.')
+        letters_and_digits = set(string.ascii_letters + string.digits)
+        if (len(host) > 253 or len(labels) < 2
+                or any(not 1 <= len(label) <= 63 or label[0] not in letters_and_digits
+                       or label[-1] not in letters_and_digits
+                       or not set(label) <= letters_and_digits | {'-'} for label in labels)):
+            return False
+        common = letters_and_digits | set("-._~!$&'()*+,;=:@/")
+        for part, allowed in ((parts.path, common), (parts.query, common | {'?'}),
+                              (parts.fragment, common | {'?'})):
+            tokens = iter(part)
+            for char in tokens:
+                if char == '%':
+                    if any(next(tokens, None) not in set(string.hexdigits) for _ in range(2)):
+                        return False
+                elif char not in allowed:
+                    return False
+        return True
+
+    def entries(cna, key):
+        values = cna.get(key)
+        return [entry for entry in values if isinstance(entry, dict)] if isinstance(values, list) else []
+
+    def has_prose(value):
+        return isinstance(value, str) and any(
+            not ch.isspace() and unicodedata.category(ch)[0] != 'C' for ch in value)
+
     result = {'cveMetadata': deepcopy(record['cveMetadata'])}
     containers = record.get('containers', {})
     projected = {}
@@ -108,6 +151,19 @@ def expected_projection(record):
         projected['cna'] = {key: deepcopy(cna[key]) for key in ('affected', 'title') if key in cna}
         if 'shortName' in cna.get('providerMetadata', {}):
             projected['cna']['providerMetadata'] = {'shortName': cna['providerMetadata']['shortName']}
+        for key in ('solutions', 'workarounds'):
+            choices = [entry for entry in entries(cna, key)
+                       if isinstance(entry.get('lang'), str) and has_prose(entry.get('value'))]
+            if choices:
+                chosen = next((e for e in choices if e['lang'][:2].casefold() == 'en'), choices[0])
+                projected['cna'][key] = [{'lang': chosen['lang'], 'value': chosen['value']}]
+        refs = entries(cna, 'references')
+        for tag in ('vendor-advisory', 'patch'):
+            urls = [entry.get('url') for entry in refs if isinstance(entry.get('tags'), list)
+                    and tag in entry['tags'] and usable_url(entry.get('url'))]
+            if urls:
+                projected['cna']['references'] = [{'url': urls[0], 'tags': [tag]}]
+                break
     for name, sources in (('cna', [containers['cna']] if 'cna' in containers else []),
                           ('adp', containers.get('adp', []))):
         targets = [projected['cna']] if name == 'cna' and sources else []

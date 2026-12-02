@@ -9,6 +9,7 @@ from urllib.error import HTTPError
 from urllib.parse import quote
 from urllib.request import HTTPHandler, HTTPSHandler, HTTPRedirectHandler, Request, build_opener
 
+from cornicen import advice
 from cornicen.render import render, unknown_section_candidates
 
 
@@ -193,6 +194,10 @@ class NtfyNotifier:
                 if len(body) > 4096 or len(combined) <= 4096:
                     body = combined
                     break
+            if len(body) <= 4096:
+                extra = advice.suffix(n).encode('utf-8')
+                if len(body) + len(extra) <= 4096:
+                    body += extra
             headers = {'Title': title, 'Priority': str(priority), 'Tags': ','.join(tags),
                        'X-Cornicen-Event': n.key,
                        'Content-Type': 'text/plain; charset=utf-8'}

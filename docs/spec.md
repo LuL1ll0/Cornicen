@@ -234,6 +234,18 @@ The `records.json` blob is zlib-compressed JSON containing only:
 - `containers.cna.affected`, unchanged, including all version boundaries,
   statuses, defaults, `versionType` and `changes` used for applicability/evidence.
 - `containers.cna.title` and `containers.cna.providerMetadata.shortName`.
+- CNA fix advice, up to one entry per key and each key only when the record
+  supplies a usable value: `containers.cna.solutions` and
+  `containers.cna.workarounds` keep `{lang, value}` (the first whose `lang`
+  starts with `en`, case-insensitively, and whose text is non-empty after
+  cleaning, else the first usable one); `containers.cna.references` keeps
+  `{url, tags}`, the first `vendor-advisory` reference with an acceptable URL
+  (the URL rule given with the advisory line below), else the first `patch` one. Prose strings and the URL are
+  copied unchanged; `tags` keeps only the selected tag. There is no
+  advice-specific backfill and no projection revision bump: a record gains the
+  keys whenever it is next projected from upstream data, by a delta, a snapshot
+  pass or a still-pending revision-2 refresh. The CVE List coverage audit
+  compares projections without these keys.
 - `containers.cna.metrics` and `containers.adp[].metrics`, retaining only
   metric keys starting with `cvss` and their complete values. Optional field
   presence and array order are preserved.
@@ -248,7 +260,7 @@ The `records.json` blob is zlib-compressed JSON containing only:
   metrics arrays are dropped; non-object ADP metrics are dropped. CNA projection
   is unchanged.
 
-Descriptions, references, credits, problem types, legacy copies, other provider
+Descriptions, all other references, credits, problem types, legacy copies, other provider
 metadata, other non-CVSS metrics and other top-level/container fields are discarded.
 Ingestion still validates the full incoming record. Invalid records/revisions
 retain their original payload for validation and durable retries.
@@ -502,6 +514,23 @@ The score is the highest numeric retained CNA base score used for digest orderin
 ADP scores are excluded. Missing title/score values, including old queued bodies,
 show `unknown`; a valid score of 0.0 remains visible. Existing fields retain their
 order, and EOL remains the leading warning. Urgency and durable digest row ordering do not change.
+
+For a `new match` or `KEV added` alert that is not a correction, the stored
+body carries the CNA's fix advice (`advice`: source, link, and cleaned solution
+and workaround text) when the stored record has any. Each cleaned prose string
+is cut to at most 1,024 bytes measured as ASCII-escaped JSON including its
+quotes, and marked `clipped`; the source and link are not capped this way.
+Transports append one line per distinct eligible (CVE, URL) pair, in render
+order, after the rendered notification and its footer, never inside it:
+`Advisory (<CNA>) for <CVE>: <url>`, or `Patch (…)` for a patch link. A link is
+shown only if the URL is at most 512 printable ASCII characters, starts with
+lowercase `https://`, has a dotted DNS-style hostname (no userinfo, no
+bracketed or IPv6 host, any port 1–65535) and an RFC 3986 path, query and
+fragment. The lines are appended all or none: only when the notification was
+not clipped and all eligible lines fit together after the existing text and
+footer within the transport's budget. The chosen footer is never dropped or
+shortened to make room. Slack and Discord skip a link their markup would alter.
+Solution and workaround text is not rendered.
 
 - `explain CVE_ID --watch WATCH_ID`: resolve the locally retained CVE and KEV
   against the current watch file. Print version/scheme, applicability,

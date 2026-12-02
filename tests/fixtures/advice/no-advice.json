@@ -1,0 +1,384 @@
+{
+  "standalone": {
+    "body": "{\"severity\": 0, \"watch_id\": \"media\", \"record_id\": \"CVE-2099-9301\", \"name\": \"Fictional media\", \"product\": \"fictional-media\", \"version\": \"4.0.0-example\", \"eol\": false, \"state\": \"affected\", \"evidence\": \"Invented evidence\", \"confidence\": \"high\", \"kev\": null, \"ssvc\": {}, \"epss\": null, \"epss_threshold\": 0.1, \"cve_title\": \"Invented title\", \"cna_cvss_score\": null}",
+    "render": [
+      "Cornicen: CVE-2099-9301 \u2014 Fictional media (fictional-media 4.0.0-example)",
+      "Why: new match\nKEV: not listed\nSSVC: not assessed\nEPSS: not yet scored\nMatch: Invented evidence \u2014 affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9301\nCVE title: Invented title\nCNA CVSS score: unknown",
+      3,
+      [
+        "information_source"
+      ]
+    ],
+    "ntfy": [
+      "Why: new match\nKEV: not listed\nSSVC: not assessed\nEPSS: not yet scored\nMatch: Invented evidence \u2014 affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9301\nCVE title: Invented title\nCNA CVSS score: unknown",
+      {
+        "Title": "Cornicen: CVE-2099-9301 \u2014 Fictional media (fictional-media 4.0.0-example)",
+        "Priority": "3",
+        "Tags": "information_source",
+        "X-Cornicen-Event": "1",
+        "Content-Type": "text/plain; charset=utf-8"
+      }
+    ],
+    "webhook": {
+      "discord": {
+        "content": "Cornicen: CVE-2099-9301 \u2014 Fictional media \\(fictional-media 4.0.0-example\\)\nWhy: new match\nKEV: not listed\nSSVC: not assessed\nEPSS: not yet scored\nMatch: Invented evidence \u2014 affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9301\nCVE title: Invented title\nCNA CVSS score: unknown",
+        "allowed_mentions": {
+          "parse": []
+        }
+      },
+      "gotify": {
+        "title": "Cornicen: CVE-2099-9301 \u2014 Fictional media (fictional-media 4.0.0-example)",
+        "message": "Why: new match\nKEV: not listed\nSSVC: not assessed\nEPSS: not yet scored\nMatch: Invented evidence \u2014 affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9301\nCVE title: Invented title\nCNA CVSS score: unknown",
+        "priority": 3,
+        "extras": {
+          "client::display": {
+            "contentType": "text/plain"
+          }
+        }
+      },
+      "homeassistant": {
+        "title": "Cornicen: CVE-2099-9301 \u2014 Fictional media (fictional-media 4.0.0-example)",
+        "priority": 3,
+        "body": "Why: new match\nKEV: not listed\nSSVC: not assessed\nEPSS: not yet scored\nMatch: Invented evidence \u2014 affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9301\nCVE title: Invented title\nCNA CVSS score: unknown",
+        "cve_ids": [
+          "CVE-2099-9301"
+        ]
+      },
+      "json": {
+        "title": "Cornicen: CVE-2099-9301 \u2014 Fictional media (fictional-media 4.0.0-example)",
+        "priority": 3,
+        "body": "Why: new match\nKEV: not listed\nSSVC: not assessed\nEPSS: not yet scored\nMatch: Invented evidence \u2014 affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9301\nCVE title: Invented title\nCNA CVSS score: unknown",
+        "cve_ids": [
+          "CVE-2099-9301"
+        ]
+      },
+      "matrix": {
+        "msgtype": "m.text",
+        "body": "Cornicen: CVE-2099-9301 \u2014 Fictional media (fictional-media 4.0.0-example)\nWhy: new match\nKEV: not listed\nSSVC: not assessed\nEPSS: not yet scored\nMatch: Invented evidence \u2014 affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9301\nCVE title: Invented title\nCNA CVSS score: unknown",
+        "m.mentions": {}
+      },
+      "slack": {
+        "text": "Cornicen: CVE-2099-9301 \u2014 Fictional media (fictional-media 4.0.0-example)\nWhy: new match\nKEV: not listed\nSSVC: not assessed\nEPSS: not yet scored\nMatch: Invented evidence \u2014 affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9301\nCVE title: Invented title\nCNA CVSS score: unknown"
+      }
+    }
+  },
+  "digest-1": {
+    "body": "{\"items\": [{\"key\": \"1\", \"watch_id\": \"media\", \"record_id\": \"CVE-2099-9301\", \"reasons\": [\"new match\"], \"urgency\": \"normal\", \"body\": {\"severity\": 0, \"watch_id\": \"media\", \"record_id\": \"CVE-2099-9301\", \"name\": \"Fictional media\", \"product\": \"fictional-media\", \"version\": \"4.0.0-example\", \"eol\": false, \"state\": \"affected\", \"evidence\": \"Invented evidence\", \"confidence\": \"high\", \"kev\": null, \"ssvc\": {}, \"epss\": null, \"epss_threshold\": 0.1, \"cve_title\": \"Invented title\", \"cna_cvss_score\": null}}]}",
+    "render": [
+      "Cornicen digest: 1 items",
+      "Cornicen: CVE-2099-9301 \u2014 Fictional media (fictional-media 4.0.0-example)\nWhy: new match\nKEV: not listed\nSSVC: not assessed\nEPSS: not yet scored\nMatch: Invented evidence \u2014 affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9301\nCVE title: Invented title\nCNA CVSS score: unknown",
+      3,
+      [
+        "information_source"
+      ]
+    ],
+    "ntfy": [
+      "Cornicen: CVE-2099-9301 \u2014 Fictional media (fictional-media 4.0.0-example)\nWhy: new match\nKEV: not listed\nSSVC: not assessed\nEPSS: not yet scored\nMatch: Invented evidence \u2014 affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9301\nCVE title: Invented title\nCNA CVSS score: unknown",
+      {
+        "Title": "Cornicen digest: 1 items",
+        "Priority": "3",
+        "Tags": "information_source",
+        "X-Cornicen-Event": "digest",
+        "Content-Type": "text/plain; charset=utf-8"
+      }
+    ],
+    "webhook": {
+      "discord": {
+        "content": "Cornicen digest: 1 items\nCornicen: CVE-2099-9301 \u2014 Fictional media \\(fictional-media 4.0.0-example\\)\nWhy: new match\nKEV: not listed\nSSVC: not assessed\nEPSS: not yet scored\nMatch: Invented evidence \u2014 affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9301\nCVE title: Invented title\nCNA CVSS score: unknown",
+        "allowed_mentions": {
+          "parse": []
+        }
+      },
+      "gotify": {
+        "title": "Cornicen digest: 1 items",
+        "message": "Cornicen: CVE-2099-9301 \u2014 Fictional media (fictional-media 4.0.0-example)\nWhy: new match\nKEV: not listed\nSSVC: not assessed\nEPSS: not yet scored\nMatch: Invented evidence \u2014 affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9301\nCVE title: Invented title\nCNA CVSS score: unknown",
+        "priority": 3,
+        "extras": {
+          "client::display": {
+            "contentType": "text/plain"
+          }
+        }
+      },
+      "homeassistant": {
+        "title": "Cornicen digest: 1 items",
+        "priority": 3,
+        "body": "Cornicen: CVE-2099-9301 \u2014 Fictional media (fictional-media 4.0.0-example)\nWhy: new match\nKEV: not listed\nSSVC: not assessed\nEPSS: not yet scored\nMatch: Invented evidence \u2014 affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9301\nCVE title: Invented title\nCNA CVSS score: unknown",
+        "cve_ids": [
+          "CVE-2099-9301"
+        ]
+      },
+      "json": {
+        "title": "Cornicen digest: 1 items",
+        "priority": 3,
+        "body": "Cornicen: CVE-2099-9301 \u2014 Fictional media (fictional-media 4.0.0-example)\nWhy: new match\nKEV: not listed\nSSVC: not assessed\nEPSS: not yet scored\nMatch: Invented evidence \u2014 affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9301\nCVE title: Invented title\nCNA CVSS score: unknown",
+        "cve_ids": [
+          "CVE-2099-9301"
+        ]
+      },
+      "matrix": {
+        "msgtype": "m.text",
+        "body": "Cornicen digest: 1 items\nCornicen: CVE-2099-9301 \u2014 Fictional media (fictional-media 4.0.0-example)\nWhy: new match\nKEV: not listed\nSSVC: not assessed\nEPSS: not yet scored\nMatch: Invented evidence \u2014 affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9301\nCVE title: Invented title\nCNA CVSS score: unknown",
+        "m.mentions": {}
+      },
+      "slack": {
+        "text": "Cornicen digest: 1 items\nCornicen: CVE-2099-9301 \u2014 Fictional media (fictional-media 4.0.0-example)\nWhy: new match\nKEV: not listed\nSSVC: not assessed\nEPSS: not yet scored\nMatch: Invented evidence \u2014 affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9301\nCVE title: Invented title\nCNA CVSS score: unknown"
+      }
+    }
+  },
+  "digest-2": {
+    "body": "{\"items\": [{\"key\": \"1\", \"watch_id\": \"media\", \"record_id\": \"CVE-2099-9301\", \"reasons\": [\"new match\"], \"urgency\": \"normal\", \"body\": {\"severity\": 0, \"watch_id\": \"media\", \"record_id\": \"CVE-2099-9301\", \"name\": \"Fictional media\", \"product\": \"fictional-media\", \"version\": \"4.0.0-example\", \"eol\": false, \"state\": \"affected\", \"evidence\": \"Invented evidence\", \"confidence\": \"high\", \"kev\": null, \"ssvc\": {}, \"epss\": null, \"epss_threshold\": 0.1, \"cve_title\": \"Invented title\", \"cna_cvss_score\": null}}, {\"key\": \"2\", \"watch_id\": \"media\", \"record_id\": \"CVE-2099-9302\", \"reasons\": [\"new match\"], \"urgency\": \"normal\", \"body\": {\"severity\": 0, \"watch_id\": \"media\", \"record_id\": \"CVE-2099-9302\", \"name\": \"Fictional media\", \"product\": \"fictional-media\", \"version\": \"4.0.0-example\", \"eol\": false, \"state\": \"affected\", \"evidence\": \"Invented evidence\", \"confidence\": \"high\", \"kev\": null, \"ssvc\": {}, \"epss\": null, \"epss_threshold\": 0.1, \"cve_title\": \"Invented title\", \"cna_cvss_score\": null}}]}",
+    "render": [
+      "Cornicen digest: 2 items",
+      "2 items on 1 watches: 2 new matches\n\nFictional media (fictional-media 4.0.0-example): 2 items\nCornicen: CVE-2099-9301 \u2014 Fictional media (fictional-media 4.0.0-example)\nWhy: new match\nKEV: not listed\nSSVC: not assessed\nEPSS: not yet scored\nMatch: Invented evidence \u2014 affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9301\nCVE title: Invented title\nCNA CVSS score: unknown\nCornicen: CVE-2099-9302 \u2014 Fictional media (fictional-media 4.0.0-example)\nWhy: new match\nKEV: not listed\nSSVC: not assessed\nEPSS: not yet scored\nMatch: Invented evidence \u2014 affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9302\nCVE title: Invented title\nCNA CVSS score: unknown",
+      3,
+      [
+        "information_source"
+      ]
+    ],
+    "ntfy": [
+      "2 items on 1 watches: 2 new matches\n\nFictional media (fictional-media 4.0.0-example): 2 items\nCornicen: CVE-2099-9301 \u2014 Fictional media (fictional-media 4.0.0-example)\nWhy: new match\nKEV: not listed\nSSVC: not assessed\nEPSS: not yet scored\nMatch: Invented evidence \u2014 affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9301\nCVE title: Invented title\nCNA CVSS score: unknown\nCornicen: CVE-2099-9302 \u2014 Fictional media (fictional-media 4.0.0-example)\nWhy: new match\nKEV: not listed\nSSVC: not assessed\nEPSS: not yet scored\nMatch: Invented evidence \u2014 affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9302\nCVE title: Invented title\nCNA CVSS score: unknown",
+      {
+        "Title": "Cornicen digest: 2 items",
+        "Priority": "3",
+        "Tags": "information_source",
+        "X-Cornicen-Event": "digest",
+        "Content-Type": "text/plain; charset=utf-8"
+      }
+    ],
+    "webhook": {
+      "discord": {
+        "content": "Cornicen digest: 2 items\n2 items on 1 watches: 2 new matches\n\nFictional media \\(fictional-media 4.0.0-example\\): 2 items\nCornicen: CVE-2099-9301 \u2014 Fictional media \\(fictional-media 4.0.0-example\\)\nWhy: new match\nKEV: not listed\nSSVC: not assessed\nEPSS: not yet scored\nMatch: Invented evidence \u2014 affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9301\nCVE title: Invented title\nCNA CVSS score: unknown\nCornicen: CVE-2099-9302 \u2014 Fictional media \\(fictional-media 4.0.0-example\\)\nWhy: new match\nKEV: not listed\nSSVC: not assessed\nEPSS: not yet scored\nMatch: Invented evidence \u2014 affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9302\nCVE title: Invented title\nCNA CVSS score: unknown",
+        "allowed_mentions": {
+          "parse": []
+        }
+      },
+      "gotify": {
+        "title": "Cornicen digest: 2 items",
+        "message": "2 items on 1 watches: 2 new matches\n\nFictional media (fictional-media 4.0.0-example): 2 items\nCornicen: CVE-2099-9301 \u2014 Fictional media (fictional-media 4.0.0-example)\nWhy: new match\nKEV: not listed\nSSVC: not assessed\nEPSS: not yet scored\nMatch: Invented evidence \u2014 affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9301\nCVE title: Invented title\nCNA CVSS score: unknown\nCornicen: CVE-2099-9302 \u2014 Fictional media (fictional-media 4.0.0-example)\nWhy: new match\nKEV: not listed\nSSVC: not assessed\nEPSS: not yet scored\nMatch: Invented evidence \u2014 affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9302\nCVE title: Invented title\nCNA CVSS score: unknown",
+        "priority": 3,
+        "extras": {
+          "client::display": {
+            "contentType": "text/plain"
+          }
+        }
+      },
+      "homeassistant": {
+        "title": "Cornicen digest: 2 items",
+        "priority": 3,
+        "body": "2 items on 1 watches: 2 new matches\n\nFictional media (fictional-media 4.0.0-example): 2 items\nCornicen: CVE-2099-9301 \u2014 Fictional media (fictional-media 4.0.0-example)\nWhy: new match\nKEV: not listed\nSSVC: not assessed\nEPSS: not yet scored\nMatch: Invented evidence \u2014 affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9301\nCVE title: Invented title\nCNA CVSS score: unknown\nCornicen: CVE-2099-9302 \u2014 Fictional media (fictional-media 4.0.0-example)\nWhy: new match\nKEV: not listed\nSSVC: not assessed\nEPSS: not yet scored\nMatch: Invented evidence \u2014 affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9302\nCVE title: Invented title\nCNA CVSS score: unknown",
+        "cve_ids": [
+          "CVE-2099-9301",
+          "CVE-2099-9302"
+        ]
+      },
+      "json": {
+        "title": "Cornicen digest: 2 items",
+        "priority": 3,
+        "body": "2 items on 1 watches: 2 new matches\n\nFictional media (fictional-media 4.0.0-example): 2 items\nCornicen: CVE-2099-9301 \u2014 Fictional media (fictional-media 4.0.0-example)\nWhy: new match\nKEV: not listed\nSSVC: not assessed\nEPSS: not yet scored\nMatch: Invented evidence \u2014 affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9301\nCVE title: Invented title\nCNA CVSS score: unknown\nCornicen: CVE-2099-9302 \u2014 Fictional media (fictional-media 4.0.0-example)\nWhy: new match\nKEV: not listed\nSSVC: not assessed\nEPSS: not yet scored\nMatch: Invented evidence \u2014 affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9302\nCVE title: Invented title\nCNA CVSS score: unknown",
+        "cve_ids": [
+          "CVE-2099-9301",
+          "CVE-2099-9302"
+        ]
+      },
+      "matrix": {
+        "msgtype": "m.text",
+        "body": "Cornicen digest: 2 items\n2 items on 1 watches: 2 new matches\n\nFictional media (fictional-media 4.0.0-example): 2 items\nCornicen: CVE-2099-9301 \u2014 Fictional media (fictional-media 4.0.0-example)\nWhy: new match\nKEV: not listed\nSSVC: not assessed\nEPSS: not yet scored\nMatch: Invented evidence \u2014 affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9301\nCVE title: Invented title\nCNA CVSS score: unknown\nCornicen: CVE-2099-9302 \u2014 Fictional media (fictional-media 4.0.0-example)\nWhy: new match\nKEV: not listed\nSSVC: not assessed\nEPSS: not yet scored\nMatch: Invented evidence \u2014 affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9302\nCVE title: Invented title\nCNA CVSS score: unknown",
+        "m.mentions": {}
+      },
+      "slack": {
+        "text": "Cornicen digest: 2 items\n2 items on 1 watches: 2 new matches\n\nFictional media (fictional-media 4.0.0-example): 2 items\nCornicen: CVE-2099-9301 \u2014 Fictional media (fictional-media 4.0.0-example)\nWhy: new match\nKEV: not listed\nSSVC: not assessed\nEPSS: not yet scored\nMatch: Invented evidence \u2014 affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9301\nCVE title: Invented title\nCNA CVSS score: unknown\nCornicen: CVE-2099-9302 \u2014 Fictional media (fictional-media 4.0.0-example)\nWhy: new match\nKEV: not listed\nSSVC: not assessed\nEPSS: not yet scored\nMatch: Invented evidence \u2014 affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9302\nCVE title: Invented title\nCNA CVSS score: unknown"
+      }
+    }
+  },
+  "standalone-footer": {
+    "body": "{\"severity\": 0, \"watch_id\": \"media\", \"record_id\": \"CVE-2099-9301\", \"name\": \"Fictional media\", \"product\": \"fictional-media\", \"version\": \"4.0.0-example\", \"eol\": false, \"state\": \"affected\", \"evidence\": \"Invented evidence\", \"confidence\": \"high\", \"kev\": null, \"ssvc\": {}, \"epss\": null, \"epss_threshold\": 0.1, \"cve_title\": \"Invented title\", \"cna_cvss_score\": null, \"applicability\": {\"unavailable\": true}}",
+    "render": [
+      "Cornicen: CVE-2099-9301 \u2014 Fictional media (fictional-media 4.0.0-example)",
+      "Why: new match\nKEV: not listed\nSSVC: not assessed\nEPSS: not yet scored\nMatch: Invented evidence \u2014 affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9301\nCVE title: Invented title\nCNA CVSS score: unknown",
+      3,
+      [
+        "information_source"
+      ]
+    ],
+    "ntfy": [
+      "Why: new match\nKEV: not listed\nSSVC: not assessed\nEPSS: not yet scored\nMatch: Invented evidence \u2014 affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9301\nCVE title: Invented title\nCNA CVSS score: unknown\n\nUnknown applicability: not available",
+      {
+        "Title": "Cornicen: CVE-2099-9301 \u2014 Fictional media (fictional-media 4.0.0-example)",
+        "Priority": "3",
+        "Tags": "information_source",
+        "X-Cornicen-Event": "1",
+        "Content-Type": "text/plain; charset=utf-8"
+      }
+    ],
+    "webhook": {
+      "discord": {
+        "content": "Cornicen: CVE-2099-9301 \u2014 Fictional media \\(fictional-media 4.0.0-example\\)\nWhy: new match\nKEV: not listed\nSSVC: not assessed\nEPSS: not yet scored\nMatch: Invented evidence \u2014 affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9301\nCVE title: Invented title\nCNA CVSS score: unknown\n\nUnknown applicability: not available",
+        "allowed_mentions": {
+          "parse": []
+        }
+      },
+      "gotify": {
+        "title": "Cornicen: CVE-2099-9301 \u2014 Fictional media (fictional-media 4.0.0-example)",
+        "message": "Why: new match\nKEV: not listed\nSSVC: not assessed\nEPSS: not yet scored\nMatch: Invented evidence \u2014 affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9301\nCVE title: Invented title\nCNA CVSS score: unknown\n\nUnknown applicability: not available",
+        "priority": 3,
+        "extras": {
+          "client::display": {
+            "contentType": "text/plain"
+          }
+        }
+      },
+      "homeassistant": {
+        "title": "Cornicen: CVE-2099-9301 \u2014 Fictional media (fictional-media 4.0.0-example)",
+        "priority": 3,
+        "body": "Why: new match\nKEV: not listed\nSSVC: not assessed\nEPSS: not yet scored\nMatch: Invented evidence \u2014 affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9301\nCVE title: Invented title\nCNA CVSS score: unknown\n\nUnknown applicability: not available",
+        "cve_ids": [
+          "CVE-2099-9301"
+        ]
+      },
+      "json": {
+        "title": "Cornicen: CVE-2099-9301 \u2014 Fictional media (fictional-media 4.0.0-example)",
+        "priority": 3,
+        "body": "Why: new match\nKEV: not listed\nSSVC: not assessed\nEPSS: not yet scored\nMatch: Invented evidence \u2014 affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9301\nCVE title: Invented title\nCNA CVSS score: unknown\n\nUnknown applicability: not available",
+        "cve_ids": [
+          "CVE-2099-9301"
+        ]
+      },
+      "matrix": {
+        "msgtype": "m.text",
+        "body": "Cornicen: CVE-2099-9301 \u2014 Fictional media (fictional-media 4.0.0-example)\nWhy: new match\nKEV: not listed\nSSVC: not assessed\nEPSS: not yet scored\nMatch: Invented evidence \u2014 affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9301\nCVE title: Invented title\nCNA CVSS score: unknown\n\nUnknown applicability: not available",
+        "m.mentions": {}
+      },
+      "slack": {
+        "text": "Cornicen: CVE-2099-9301 \u2014 Fictional media (fictional-media 4.0.0-example)\nWhy: new match\nKEV: not listed\nSSVC: not assessed\nEPSS: not yet scored\nMatch: Invented evidence \u2014 affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9301\nCVE title: Invented title\nCNA CVSS score: unknown\n\nUnknown applicability: not available"
+      }
+    }
+  },
+  "digest-1-footer": {
+    "body": "{\"items\": [{\"key\": \"1\", \"watch_id\": \"media\", \"record_id\": \"CVE-2099-9301\", \"reasons\": [\"new match\"], \"urgency\": \"normal\", \"body\": {\"severity\": 0, \"watch_id\": \"media\", \"record_id\": \"CVE-2099-9301\", \"name\": \"Fictional media\", \"product\": \"fictional-media\", \"version\": \"4.0.0-example\", \"eol\": false, \"state\": \"affected\", \"evidence\": \"Invented evidence\", \"confidence\": \"high\", \"kev\": null, \"ssvc\": {}, \"epss\": null, \"epss_threshold\": 0.1, \"cve_title\": \"Invented title\", \"cna_cvss_score\": null}}], \"applicability\": {\"unavailable\": true}}",
+    "render": [
+      "Cornicen digest: 1 items",
+      "Cornicen: CVE-2099-9301 \u2014 Fictional media (fictional-media 4.0.0-example)\nWhy: new match\nKEV: not listed\nSSVC: not assessed\nEPSS: not yet scored\nMatch: Invented evidence \u2014 affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9301\nCVE title: Invented title\nCNA CVSS score: unknown",
+      3,
+      [
+        "information_source"
+      ]
+    ],
+    "ntfy": [
+      "Cornicen: CVE-2099-9301 \u2014 Fictional media (fictional-media 4.0.0-example)\nWhy: new match\nKEV: not listed\nSSVC: not assessed\nEPSS: not yet scored\nMatch: Invented evidence \u2014 affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9301\nCVE title: Invented title\nCNA CVSS score: unknown\n\nUnknown applicability: not available",
+      {
+        "Title": "Cornicen digest: 1 items",
+        "Priority": "3",
+        "Tags": "information_source",
+        "X-Cornicen-Event": "digest",
+        "Content-Type": "text/plain; charset=utf-8"
+      }
+    ],
+    "webhook": {
+      "discord": {
+        "content": "Cornicen digest: 1 items\nCornicen: CVE-2099-9301 \u2014 Fictional media \\(fictional-media 4.0.0-example\\)\nWhy: new match\nKEV: not listed\nSSVC: not assessed\nEPSS: not yet scored\nMatch: Invented evidence \u2014 affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9301\nCVE title: Invented title\nCNA CVSS score: unknown\n\nUnknown applicability: not available",
+        "allowed_mentions": {
+          "parse": []
+        }
+      },
+      "gotify": {
+        "title": "Cornicen digest: 1 items",
+        "message": "Cornicen: CVE-2099-9301 \u2014 Fictional media (fictional-media 4.0.0-example)\nWhy: new match\nKEV: not listed\nSSVC: not assessed\nEPSS: not yet scored\nMatch: Invented evidence \u2014 affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9301\nCVE title: Invented title\nCNA CVSS score: unknown\n\nUnknown applicability: not available",
+        "priority": 3,
+        "extras": {
+          "client::display": {
+            "contentType": "text/plain"
+          }
+        }
+      },
+      "homeassistant": {
+        "title": "Cornicen digest: 1 items",
+        "priority": 3,
+        "body": "Cornicen: CVE-2099-9301 \u2014 Fictional media (fictional-media 4.0.0-example)\nWhy: new match\nKEV: not listed\nSSVC: not assessed\nEPSS: not yet scored\nMatch: Invented evidence \u2014 affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9301\nCVE title: Invented title\nCNA CVSS score: unknown\n\nUnknown applicability: not available",
+        "cve_ids": [
+          "CVE-2099-9301"
+        ]
+      },
+      "json": {
+        "title": "Cornicen digest: 1 items",
+        "priority": 3,
+        "body": "Cornicen: CVE-2099-9301 \u2014 Fictional media (fictional-media 4.0.0-example)\nWhy: new match\nKEV: not listed\nSSVC: not assessed\nEPSS: not yet scored\nMatch: Invented evidence \u2014 affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9301\nCVE title: Invented title\nCNA CVSS score: unknown\n\nUnknown applicability: not available",
+        "cve_ids": [
+          "CVE-2099-9301"
+        ]
+      },
+      "matrix": {
+        "msgtype": "m.text",
+        "body": "Cornicen digest: 1 items\nCornicen: CVE-2099-9301 \u2014 Fictional media (fictional-media 4.0.0-example)\nWhy: new match\nKEV: not listed\nSSVC: not assessed\nEPSS: not yet scored\nMatch: Invented evidence \u2014 affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9301\nCVE title: Invented title\nCNA CVSS score: unknown\n\nUnknown applicability: not available",
+        "m.mentions": {}
+      },
+      "slack": {
+        "text": "Cornicen digest: 1 items\nCornicen: CVE-2099-9301 \u2014 Fictional media (fictional-media 4.0.0-example)\nWhy: new match\nKEV: not listed\nSSVC: not assessed\nEPSS: not yet scored\nMatch: Invented evidence \u2014 affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9301\nCVE title: Invented title\nCNA CVSS score: unknown\n\nUnknown applicability: not available"
+      }
+    }
+  },
+  "digest-2-footer": {
+    "body": "{\"items\": [{\"key\": \"1\", \"watch_id\": \"media\", \"record_id\": \"CVE-2099-9301\", \"reasons\": [\"new match\"], \"urgency\": \"normal\", \"body\": {\"severity\": 0, \"watch_id\": \"media\", \"record_id\": \"CVE-2099-9301\", \"name\": \"Fictional media\", \"product\": \"fictional-media\", \"version\": \"4.0.0-example\", \"eol\": false, \"state\": \"affected\", \"evidence\": \"Invented evidence\", \"confidence\": \"high\", \"kev\": null, \"ssvc\": {}, \"epss\": null, \"epss_threshold\": 0.1, \"cve_title\": \"Invented title\", \"cna_cvss_score\": null}}, {\"key\": \"2\", \"watch_id\": \"media\", \"record_id\": \"CVE-2099-9302\", \"reasons\": [\"new match\"], \"urgency\": \"normal\", \"body\": {\"severity\": 0, \"watch_id\": \"media\", \"record_id\": \"CVE-2099-9302\", \"name\": \"Fictional media\", \"product\": \"fictional-media\", \"version\": \"4.0.0-example\", \"eol\": false, \"state\": \"affected\", \"evidence\": \"Invented evidence\", \"confidence\": \"high\", \"kev\": null, \"ssvc\": {}, \"epss\": null, \"epss_threshold\": 0.1, \"cve_title\": \"Invented title\", \"cna_cvss_score\": null}}], \"applicability\": {\"unavailable\": true}}",
+    "render": [
+      "Cornicen digest: 2 items",
+      "2 items on 1 watches: 2 new matches\n\nFictional media (fictional-media 4.0.0-example): 2 items\nCornicen: CVE-2099-9301 \u2014 Fictional media (fictional-media 4.0.0-example)\nWhy: new match\nKEV: not listed\nSSVC: not assessed\nEPSS: not yet scored\nMatch: Invented evidence \u2014 affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9301\nCVE title: Invented title\nCNA CVSS score: unknown\nCornicen: CVE-2099-9302 \u2014 Fictional media (fictional-media 4.0.0-example)\nWhy: new match\nKEV: not listed\nSSVC: not assessed\nEPSS: not yet scored\nMatch: Invented evidence \u2014 affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9302\nCVE title: Invented title\nCNA CVSS score: unknown",
+      3,
+      [
+        "information_source"
+      ]
+    ],
+    "ntfy": [
+      "2 items on 1 watches: 2 new matches\n\nFictional media (fictional-media 4.0.0-example): 2 items\nCornicen: CVE-2099-9301 \u2014 Fictional media (fictional-media 4.0.0-example)\nWhy: new match\nKEV: not listed\nSSVC: not assessed\nEPSS: not yet scored\nMatch: Invented evidence \u2014 affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9301\nCVE title: Invented title\nCNA CVSS score: unknown\nCornicen: CVE-2099-9302 \u2014 Fictional media (fictional-media 4.0.0-example)\nWhy: new match\nKEV: not listed\nSSVC: not assessed\nEPSS: not yet scored\nMatch: Invented evidence \u2014 affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9302\nCVE title: Invented title\nCNA CVSS score: unknown\n\nUnknown applicability: not available",
+      {
+        "Title": "Cornicen digest: 2 items",
+        "Priority": "3",
+        "Tags": "information_source",
+        "X-Cornicen-Event": "digest",
+        "Content-Type": "text/plain; charset=utf-8"
+      }
+    ],
+    "webhook": {
+      "discord": {
+        "content": "Cornicen digest: 2 items\n2 items on 1 watches: 2 new matches\n\nFictional media \\(fictional-media 4.0.0-example\\): 2 items\nCornicen: CVE-2099-9301 \u2014 Fictional media \\(fictional-media 4.0.0-example\\)\nWhy: new match\nKEV: not listed\nSSVC: not assessed\nEPSS: not yet scored\nMatch: Invented evidence \u2014 affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9301\nCVE title: Invented title\nCNA CVSS score: unknown\nCornicen: CVE-2099-9302 \u2014 Fictional media \\(fictional-media 4.0.0-example\\)\nWhy: new match\nKEV: not listed\nSSVC: not assessed\nEPSS: not yet scored\nMatch: Invented evidence \u2014 affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9302\nCVE title: Invented title\nCNA CVSS score: unknown\n\nUnknown applicability: not available",
+        "allowed_mentions": {
+          "parse": []
+        }
+      },
+      "gotify": {
+        "title": "Cornicen digest: 2 items",
+        "message": "2 items on 1 watches: 2 new matches\n\nFictional media (fictional-media 4.0.0-example): 2 items\nCornicen: CVE-2099-9301 \u2014 Fictional media (fictional-media 4.0.0-example)\nWhy: new match\nKEV: not listed\nSSVC: not assessed\nEPSS: not yet scored\nMatch: Invented evidence \u2014 affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9301\nCVE title: Invented title\nCNA CVSS score: unknown\nCornicen: CVE-2099-9302 \u2014 Fictional media (fictional-media 4.0.0-example)\nWhy: new match\nKEV: not listed\nSSVC: not assessed\nEPSS: not yet scored\nMatch: Invented evidence \u2014 affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9302\nCVE title: Invented title\nCNA CVSS score: unknown\n\nUnknown applicability: not available",
+        "priority": 3,
+        "extras": {
+          "client::display": {
+            "contentType": "text/plain"
+          }
+        }
+      },
+      "homeassistant": {
+        "title": "Cornicen digest: 2 items",
+        "priority": 3,
+        "body": "2 items on 1 watches: 2 new matches\n\nFictional media (fictional-media 4.0.0-example): 2 items\nCornicen: CVE-2099-9301 \u2014 Fictional media (fictional-media 4.0.0-example)\nWhy: new match\nKEV: not listed\nSSVC: not assessed\nEPSS: not yet scored\nMatch: Invented evidence \u2014 affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9301\nCVE title: Invented title\nCNA CVSS score: unknown\nCornicen: CVE-2099-9302 \u2014 Fictional media (fictional-media 4.0.0-example)\nWhy: new match\nKEV: not listed\nSSVC: not assessed\nEPSS: not yet scored\nMatch: Invented evidence \u2014 affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9302\nCVE title: Invented title\nCNA CVSS score: unknown\n\nUnknown applicability: not available",
+        "cve_ids": [
+          "CVE-2099-9301",
+          "CVE-2099-9302"
+        ]
+      },
+      "json": {
+        "title": "Cornicen digest: 2 items",
+        "priority": 3,
+        "body": "2 items on 1 watches: 2 new matches\n\nFictional media (fictional-media 4.0.0-example): 2 items\nCornicen: CVE-2099-9301 \u2014 Fictional media (fictional-media 4.0.0-example)\nWhy: new match\nKEV: not listed\nSSVC: not assessed\nEPSS: not yet scored\nMatch: Invented evidence \u2014 affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9301\nCVE title: Invented title\nCNA CVSS score: unknown\nCornicen: CVE-2099-9302 \u2014 Fictional media (fictional-media 4.0.0-example)\nWhy: new match\nKEV: not listed\nSSVC: not assessed\nEPSS: not yet scored\nMatch: Invented evidence \u2014 affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9302\nCVE title: Invented title\nCNA CVSS score: unknown\n\nUnknown applicability: not available",
+        "cve_ids": [
+          "CVE-2099-9301",
+          "CVE-2099-9302"
+        ]
+      },
+      "matrix": {
+        "msgtype": "m.text",
+        "body": "Cornicen digest: 2 items\n2 items on 1 watches: 2 new matches\n\nFictional media (fictional-media 4.0.0-example): 2 items\nCornicen: CVE-2099-9301 \u2014 Fictional media (fictional-media 4.0.0-example)\nWhy: new match\nKEV: not listed\nSSVC: not assessed\nEPSS: not yet scored\nMatch: Invented evidence \u2014 affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9301\nCVE title: Invented title\nCNA CVSS score: unknown\nCornicen: CVE-2099-9302 \u2014 Fictional media (fictional-media 4.0.0-example)\nWhy: new match\nKEV: not listed\nSSVC: not assessed\nEPSS: not yet scored\nMatch: Invented evidence \u2014 affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9302\nCVE title: Invented title\nCNA CVSS score: unknown\n\nUnknown applicability: not available",
+        "m.mentions": {}
+      },
+      "slack": {
+        "text": "Cornicen digest: 2 items\n2 items on 1 watches: 2 new matches\n\nFictional media (fictional-media 4.0.0-example): 2 items\nCornicen: CVE-2099-9301 \u2014 Fictional media (fictional-media 4.0.0-example)\nWhy: new match\nKEV: not listed\nSSVC: not assessed\nEPSS: not yet scored\nMatch: Invented evidence \u2014 affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9301\nCVE title: Invented title\nCNA CVSS score: unknown\nCornicen: CVE-2099-9302 \u2014 Fictional media (fictional-media 4.0.0-example)\nWhy: new match\nKEV: not listed\nSSVC: not assessed\nEPSS: not yet scored\nMatch: Invented evidence \u2014 affected\nhttps://www.cve.org/CVERecord?id=CVE-2099-9302\nCVE title: Invented title\nCNA CVSS score: unknown\n\nUnknown applicability: not available"
+      }
+    }
+  }
+}
