@@ -22,7 +22,7 @@ import zlib
 
 from cornicen import validate
 from cornicen.gap_protocol import BodyTooLarge, NO_OVERDUE, RAW_HOST, RedirectRefused, SOURCE
-from cornicen.store import project_record
+from cornicen.store import matching_projection
 
 
 DAYS = 'cvelist_gap_days'
@@ -350,7 +350,7 @@ def _compare(store, cve_id, body):
             return 'undecided'
         if stored_time < tip_time:
             return 'stale'
-        if stored_time > tip_time or project_record(tip) == project_record(stored):
+        if stored_time > tip_time or matching_projection(tip) == matching_projection(stored):
             return 'covered'
     except (KeyError, AttributeError, ValueError, TypeError, RecursionError, zlib.error):
         pass

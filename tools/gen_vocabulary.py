@@ -38,6 +38,7 @@ def generate(root=ROOT):
         # protocol must not broaden the generic diagnostic allowlist.
         if relative in {
             'versionsfile.py', 'importer.py', 'gap_protocol.py', 'sources/cvelist_gap.py',
+            'advice.py',
         }:
             continue
         fixed_literals = FIXED_PROTOCOL_LITERALS.get(relative, ())

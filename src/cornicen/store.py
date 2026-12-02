@@ -15,7 +15,7 @@ import sqlite3
 import zlib
 import weakref
 
-from cornicen import validate
+from cornicen import advice, validate
 
 
 RECORD_MIGRATION_BATCH = 128
@@ -121,6 +121,7 @@ def project_record(record):
         cna = containers['cna']
         if isinstance(cna, dict):
             projected['cna'] = {key: cna[key] for key in ('affected', 'title') if key in cna}
+            projected['cna'].update(advice.select(cna))
             if 'metrics' in cna:
                 projected['cna']['metrics'] = metrics(cna['metrics'])
             provider = cna.get('providerMetadata')
@@ -134,6 +135,17 @@ def project_record(record):
             projected['adp'] = [clean for entry in adp if (clean := adp_entry(entry)) is not None]
     result['containers'] = projected
     return result
+
+
+def matching_projection(record):
+    """Compare the pre-advice projection even when storage is mixed."""
+    projected = project_record(record)
+    containers = projected.get('containers') if isinstance(projected, dict) else None
+    cna = containers.get('cna') if isinstance(containers, dict) else None
+    if isinstance(cna, dict) and any(key in cna for key in advice.PROJECTION_KEYS):
+        projected = dict(projected, containers=dict(containers, cna={
+            key: value for key, value in cna.items() if key not in advice.PROJECTION_KEYS}))
+    return projected
 
 
 class Store:
@@ -458,22 +470,26 @@ class Store:
 
     def queue(self, pair_key, urgency, reasons, body, due_at, enqueued_at=None, *, event_keys=()):
         """Caller owns the transaction that also writes the associated event."""
+        body = dict(body)
+        reasons = list(reasons)
         event_keys = event_keys if body.get('watch_id') else ()
         row = self.connection.execute(
             'SELECT * FROM outbox WHERE pair_key=? AND sent_at IS NULL', (pair_key,)).fetchone()
         if row:
-            merged = list(dict.fromkeys(json.loads(row['reasons_json']) + list(reasons)))
+            merged = list(dict.fromkeys(json.loads(row['reasons_json']) + reasons))
             due = (min(due_at, row['due_at']) if row['urgency'] == urgency
                    else row['due_at'] if row['urgency'] == 'urgent' else due_at)
             urgency = 'urgent' if 'urgent' in (urgency, row['urgency']) else urgency
             row_id = row['id']
+            advice.apply(body, merged)
             self.connection.execute(
                 'UPDATE outbox SET urgency=?, reasons_json=?, body_json=?, due_at=?,dirty=1 WHERE id=?',
                 (urgency, json.dumps(merged), json.dumps(body), due, row_id))
         else:
+            advice.apply(body, reasons)
             row_id = self.connection.execute(
                 'INSERT INTO outbox(pair_key,urgency,reasons_json,body_json,due_at,enqueued_at) VALUES (?,?,?,?,?,?)',
-                (pair_key, urgency, json.dumps(list(reasons)), json.dumps(body), due_at, enqueued_at or due_at)).lastrowid
+                (pair_key, urgency, json.dumps(reasons), json.dumps(body), due_at, enqueued_at or due_at)).lastrowid
         if event_keys:
             self.union(row_id, ((reason, key, 0) for reason, key in event_keys))
         return row_id

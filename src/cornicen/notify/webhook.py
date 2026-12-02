@@ -6,6 +6,7 @@ import json
 import re
 import time
 
+from cornicen import advice
 from cornicen.notify.ntfy import post
 from cornicen.render import render, unknown_section_candidates
 
@@ -56,21 +57,37 @@ def _fits(title, body, shape):
 
 def payload(n, shape):
     title, body, priority, _ = render(n)
-    title = _clip(title, 256)
+    clipped_title = _clip(title, 256)
+    clipped = clipped_title != title
+    title = clipped_title
     for candidate in unknown_section_candidates(n.body.get('applicability')):
         combined = body + '\n\n' + candidate
         if _fits(title, combined, shape):
             body = combined
             break
     # Conservative local budgets for services without a field-specific limit.
-    body = _clip(body, 8000)
+    clipped_body = _clip(body, 8000)
+    clipped = clipped or clipped_body != body
+    body = clipped_body
     text = title + '\n' + body
     if shape == 'discord':
-        return {'content': _clip(_discord(text), 4000, 'utf-16-le'), 'allowed_mentions': {'parse': []}}
+        escaped = _discord(text)
+        content = _clip(escaped, 4000, 'utf-16-le')
+        if not clipped and content == escaped:
+            content = advice.append(content, advice.suffix(n, shape, _discord), 4000, 'utf-16-le')
+        return {'content': content, 'allowed_mentions': {'parse': []}}
     if shape == 'slack':
-        return {'text': _clip(_slack(text), 4000)}
+        escaped = _slack(text)
+        content = _clip(escaped, 4000)
+        if not clipped and content == escaped:
+            content = advice.append(content, advice.suffix(n, shape, _slack), 4000)
+        return {'text': content}
     if shape == 'matrix':
+        if not clipped:
+            text = advice.append(text, advice.suffix(n), 8000)
         return {'msgtype': 'm.text', 'body': text, 'm.mentions': {}}
+    if not clipped:
+        body = advice.append(body, advice.suffix(n), 8000)
     if shape == 'gotify':
         return {'title': title, 'message': body, 'priority': priority,
                 'extras': {'client::display': {'contentType': 'text/plain'}}}

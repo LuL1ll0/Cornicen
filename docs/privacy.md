@@ -123,11 +123,15 @@ redacted, regardless of length. Equivalent percent-escape hex casing is covered.
 The webhook payload carries the same rendered notification text as ntfy. Cornicen
 never copies a configured credential into a notification, but neither channel
 filters third-party notification text for credentials. This includes CNA text
-and CISA catalog fields such as the forensic triage flag and required action.
+and CISA catalog fields such as the forensic triage flag and required action,
+and the CNA's advisory or patch link, which may follow eligible `new match` or
+`KEV added` alerts depending on the format and the space left.
 A record that quotes a string identical to one of your credentials can only
 repeat a value its author already had. The local file notifier writes the
 stored notification as JSONL, including the original `forensicTriage` and
-`requiredAction` values when present.
+`requiredAction` values and the CNA's cleaned solution and workaround text when
+present. The stored CVE record keeps up to one CNA solution, workaround and
+advisory or patch URL, the text and URL as published.
 HMAC authenticates raw request bytes; HTTPS protects them in transit. A native
 service may ignore HMAC headers; use a verifying bridge when required.
 Email forwarding belongs to the ntfy server; Cornicen stores no mail credentials.

@@ -17,7 +17,7 @@ from zoneinfo import ZoneInfo
 
 import cornicen
 from cornicen import applicability, cnascope, validate
-from cornicen import accept, advisory, unknowns
+from cornicen import accept, advice, advisory, unknowns
 from cornicen.applicability import Result, State
 from cornicen.config import Config
 from cornicen.gap_protocol import DAYS_OPEN, HEALTH_EPISODE, OLDEST_OPEN, SOURCE as GAP_SOURCE
@@ -283,6 +283,7 @@ class Engine:
                 'epss': dict(epss) if epss else None, 'epss_threshold': self.config.epss_threshold,
                 'cve_title': cna.get('title') if isinstance(cna, dict) else None,
                 'cna_cvss_score': score}
+        advice.annotate(body, cna)
 
         if (route or self.route(record_id, watch)) == 'advisory':
             data = advisory.metadata(self.db, record_id, watch, self.aliases,
@@ -1055,6 +1056,16 @@ class Engine:
         if row:
             self.store.delete_owned(row, activation=(watch_id, record_id))
 
+    def _strip_pending_advice(self, row, body, persist):
+        if advice.KEY not in body:
+            return row
+        advice.strip(body)
+        body_json = json.dumps(body)
+        if persist:
+            self.db.execute('UPDATE outbox SET body_json=? WHERE id=?',
+                            (body_json, row['id']))
+        return dict(row, body_json=body_json)
+
     def _revalidate(self, row, persist=True):
         body = json.loads(row['body_json'])
         if row['urgency'] == 'health':
@@ -1068,13 +1079,14 @@ class Engine:
             body = health_body(component, state, body.get('error'),
                                body.get('reason'), body.get('since') or row['due_at'],
                                days_open=body.get(DAYS_OPEN), oldest_open=body.get(OLDEST_OPEN))
+            advice.apply(body, reasons)
             if not persist:
                 return dict(row, body_json=json.dumps(body))
             self.db.execute('UPDATE outbox SET body_json=? WHERE id=?',
                             (json.dumps(body), row['id']))
             return self.db.execute('SELECT * FROM outbox WHERE id=?', (row['id'],)).fetchone()
         if not body.get('watch_id'):
-            return row
+            return self._strip_pending_advice(row, body, persist)
         if body.get('release_behind'):
             from cornicen.releases import release_behind
             watch = next((w for w in self.watches if w.id == body['watch_id']), None)
@@ -1086,6 +1098,7 @@ class Engine:
                         self.release_checker.applied = None
                 return None
             body.update(name=watch.name, version=watch.version, product=product_label(watch))
+            advice.apply(body, json.loads(row['reasons_json']))
             if persist:
                 self.db.execute('UPDATE outbox SET body_json=? WHERE id=?',
                                 (json.dumps(body), row['id']))
@@ -1123,7 +1136,7 @@ class Engine:
             result = Result(State(pair['state']), bool(pair['exploited']), pair['evidence'], pair['confidence'])
         if reasons == ['correction']:
             # Keep the closing episode, including a correction awaiting retry.
-            return row
+            return self._strip_pending_advice(row, body, persist)
         previous_body = body
         episode = body.get('episode', pair['episode'])
         body = self._body(watch, body['record_id'], result, route=route)
@@ -1169,6 +1182,7 @@ class Engine:
                     self.store.attach_event_key(row, 'acceptance lapsed', key)
         elif 'acceptance_lapsed' in previous_body:
             body['acceptance_lapsed'] = previous_body['acceptance_lapsed']
+        advice.apply(body, reasons)
         if not persist:
             return dict(row, body_json=json.dumps(body), urgency=urgency, due_at=due,
                         next_attempt_at=next_attempt)

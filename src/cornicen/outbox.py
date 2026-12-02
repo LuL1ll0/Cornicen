@@ -9,6 +9,7 @@ from dataclasses import asdict
 from hashlib import sha256
 import json
 
+from cornicen import advice
 from cornicen.model import Notification
 
 
@@ -44,6 +45,8 @@ def deliver(store, notifier, clock, ready, *, revalidate=None, unknown_section=N
         items = []
         for row in rows:
             body = json.loads(row['body_json'])
+            if revalidate is None:
+                advice.strip(body)
             items.append(Notification(str(row['id']), body.get('watch_id', ''), body['record_id'],
                 tuple(json.loads(row['reasons_json'])), row['urgency'], body))
         n = items[0]
