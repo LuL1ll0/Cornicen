@@ -1,0 +1,105 @@
+# Draft watch list. Review before use.
+
+# The Red Hat and Fedora package origins are guesses.
+
+# In snapshot cve_2026-11-03_2000Z, 2 of 418,606 records name a Debian package URL.
+# Debian packages are not mapped. Hand-written upstream and Red Hat selectors can
+# produce false positives for backported fixes. Consider an osv selector for Debian.
+
+# item 1: watch cyclonedx-00001-fictional_media
+[[watch]]
+id = "cyclonedx-00001-fictional_media"
+name = "fictional_media"
+version = "8.2.90"
+scheme = "dotted"
+[[watch.package]]
+collection_url = "https://pypi.python.org"
+package_name = "fictional_media"
+[[watch.package]]
+collection_url = "https://pypi.python.org"
+package_name = "fictional-media"
+[[watch.package]]
+collection_url = "https://pypi.org"
+package_name = "fictional_media"
+[[watch.package]]
+collection_url = "https://pypi.org"
+package_name = "fictional-media"
+[[watch.package]]
+collection_url = "https://pypi.org/project/fictional_media"
+package_name = "fictional_media"
+[[watch.package]]
+collection_url = "https://pypi.org/project/fictional_media"
+package_name = "fictional-media"
+[[watch.package]]
+collection_url = "https://pypi.org/project/fictional-media"
+package_name = "fictional_media"
+[[watch.package]]
+collection_url = "https://pypi.org/project/fictional-media"
+package_name = "fictional-media"
+
+# item 3: watch cyclonedx-00003-examplefable
+[[watch]]
+id = "cyclonedx-00003-examplefable"
+name = "@example/fable"
+version = "4.0.0-example"
+scheme = "semver"
+[[watch.package]]
+collection_url = "https://registry.npmjs.org"
+package_name = "@example/fable"
+[[watch.package]]
+collection_url = "https://www.npmjs.com"
+package_name = "@example/fable"
+
+# item 4: watch cyclonedx-00004-example.groupfable
+[[watch]]
+id = "cyclonedx-00004-example.groupfable"
+name = "example.group:fable"
+version = "8.2.90"
+scheme = "dotted"
+[[watch.package]]
+collection_url = "https://repo.maven.apache.org/maven2"
+package_name = "example.group:fable"
+[[watch.package]]
+collection_url = "https://repo1.maven.org/maven2"
+package_name = "example.group:fable"
+
+# item 5: watch cyclonedx-00005-fictional-media
+[[watch]]
+id = "cyclonedx-00005-fictional-media"
+name = "fictional-media"
+version = "007:8.2.90-7.example"
+scheme = "opaque"
+[[watch.package]]
+collection_url = "https://access.redhat.com/downloads/content/package-browser"
+package_name = "fictional-media"
+[[watch.package]]
+collection_url = "https://packages.fedoraproject.org"
+package_name = "fictional-media"
+
+# Not mapped
+# item 2: stub: no purl
+#   name fictional-parent
+# item 6: stub: Debian packages are not mapped
+#   purl pkg:deb/example/fictional-media@8.2.90
+# item 7: stub: purl type not mapped: fable
+#   purl pkg:fable/examplepkg@8.2.90
+# item 8: stub: purl not valid
+#   purl pkg:pypi/examplepkg%ZZ@8.2.90
+# item 9: stub: qualifier or subpath not supported
+#   purl pkg:npm/fable@4.0.0-example#example
+# item 10: stub: no version
+#   purl pkg:pypi/examplepkg
+# item 11: stub: version field not valid
+#   purl pkg:pypi/fictional_media@8.2.90
+# item 12: stub: purl and version disagree
+#   version 8.2.91, purl pkg:pypi/fictional_media@8.2.90
+# item 13: stub: name not in the supported form
+#   purl pkg:maven/example.group/fable%2Fexample@8.2.90
+# item 14: stub: version not in the supported form
+#   purl pkg:pypi/examplepkg@4.0.0-example
+# item 15: stub: cannot be written as a watch
+#   purl pkg:pypi/examplexxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx@8.2.90
+# item 16: stub: same package and version as item 1
+#   purl pkg:pypi/Fictional.Media@8.2.90
+# item 17: stub: another version of the package on item 1
+#   purl pkg:pypi/fictional-media@8.2.91

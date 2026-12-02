@@ -1,0 +1,74 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "metadata": {
+    "component": {
+      "name": "fictional-subject",
+      "components": [
+        {
+          "purl": "pkg:pypi/fictional-subject-child@8.2.90"
+        }
+      ]
+    }
+  },
+  "components": [
+    {
+      "purl": "pkg:pypi/fictional_media@8.2.90",
+      "components": [
+        {
+          "name": "fictional-parent",
+          "components": [
+            {
+              "purl": "pkg:npm/%40example/fable@4.0.0-example"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "purl": "pkg:maven/example.group/fable@8.2.90?type=jar"
+    },
+    {
+      "purl": "pkg:rpm/example/fictional-media@8.2.90-7.example?epoch=007",
+      "version": "007:8.2.90-7.example"
+    },
+    {
+      "purl": "pkg:deb/example/fictional-media@8.2.90"
+    },
+    {
+      "purl": "pkg:fable/examplepkg@8.2.90"
+    },
+    {
+      "purl": "pkg:pypi/examplepkg%ZZ@8.2.90"
+    },
+    {
+      "purl": "pkg:npm/fable@4.0.0-example#example"
+    },
+    {
+      "purl": "pkg:pypi/examplepkg"
+    },
+    {
+      "purl": "pkg:pypi/fictional_media@8.2.90",
+      "version": []
+    },
+    {
+      "purl": "pkg:pypi/fictional_media@8.2.90",
+      "version": "8.2.91"
+    },
+    {
+      "purl": "pkg:maven/example.group/fable%2Fexample@8.2.90"
+    },
+    {
+      "purl": "pkg:pypi/examplepkg@4.0.0-example"
+    },
+    {
+      "purl": "pkg:pypi/examplexxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx@8.2.90"
+    },
+    {
+      "purl": "pkg:pypi/Fictional.Media@8.2.90"
+    },
+    {
+      "purl": "pkg:pypi/fictional-media@8.2.91"
+    }
+  ]
+}

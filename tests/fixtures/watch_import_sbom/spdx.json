@@ -1,0 +1,152 @@
+{
+  "spdxVersion": "SPDX-2.3",
+  "packages": [
+    {
+      "name": "fictional-no-purl",
+      "versionInfo": "8.2.90"
+    },
+    {
+      "externalRefs": [
+        {
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/fictional_media@8.2.90"
+        }
+      ]
+    },
+    {
+      "externalRefs": [
+        {
+          "referenceType": "purl",
+          "referenceLocator": "pkg:maven/example.group/fable@8.2.90?type=jar"
+        }
+      ]
+    },
+    {
+      "externalRefs": [
+        {
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40example/fable@4.0.0-example"
+        }
+      ]
+    },
+    {
+      "externalRefs": [
+        {
+          "referenceType": "purl",
+          "referenceLocator": "pkg:rpm/example/fictional-media@8.2.90-7.example?epoch=007"
+        }
+      ]
+    },
+    {
+      "externalRefs": [
+        {
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/example/fictional-media@8.2.90"
+        }
+      ]
+    },
+    {
+      "externalRefs": [
+        {
+          "referenceType": "purl",
+          "referenceLocator": "pkg:fable/examplepkg@8.2.90"
+        }
+      ]
+    },
+    {
+      "externalRefs": [
+        {
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/examplepkg%ZZ@8.2.90"
+        }
+      ]
+    },
+    {
+      "externalRefs": [
+        {
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/fable@4.0.0-example#example"
+        }
+      ]
+    },
+    {
+      "externalRefs": [
+        {
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/examplepkg"
+        }
+      ]
+    },
+    {
+      "name": "fictional-conflict",
+      "externalRefs": [
+        {
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/fictional_media@8.2.90"
+        },
+        {
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/%40example/fable@4.0.0-example"
+        }
+      ]
+    },
+    {
+      "externalRefs": [
+        {
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/fictional_media@8.2.90"
+        }
+      ],
+      "versionInfo": false
+    },
+    {
+      "externalRefs": [
+        {
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/fictional_media@8.2.90"
+        }
+      ],
+      "versionInfo": "8.2.91"
+    },
+    {
+      "externalRefs": [
+        {
+          "referenceType": "purl",
+          "referenceLocator": "pkg:maven/example.group/fable%2Fexample@8.2.90"
+        }
+      ]
+    },
+    {
+      "externalRefs": [
+        {
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/examplepkg@4.0.0-example"
+        }
+      ]
+    },
+    {
+      "externalRefs": [
+        {
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/examplexxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx@8.2.90"
+        }
+      ]
+    },
+    {
+      "externalRefs": [
+        {
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/Fictional.Media@8.2.90"
+        }
+      ]
+    },
+    {
+      "externalRefs": [
+        {
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/fictional-media@8.2.91"
+        }
+      ]
+    }
+  ]
+}

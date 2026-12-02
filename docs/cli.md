@@ -275,7 +275,7 @@ gate and setting. These are separate uses of the same service.
 
 ## Draft watches from a package list
 
-`cornicen watch import --format {pip,rpm,dpkg} --out DRAFT INPUT` reads one
+`cornicen watch import --format {pip,rpm,dpkg,cyclonedx,spdx} --out DRAFT INPUT` reads one
 operator-supplied inventory and creates a new file. Use a directory you control.
 It never replaces an existing file. The draft is written beside the destination
 under a temporary name that includes the destination's name, so a destination
@@ -286,10 +286,11 @@ to that path.** A running daemon picks up a file placed there. Import does not
 read configuration, query the host inventory, open the database, run a package
 manager, follow references, or use the network.
 
-Supply a UTF-8 file of at most 2 MiB and 10,000 items. A leading BOM is
-accepted. NUL bytes are rejected. LF separates physical lines, one trailing CR
-is stripped, and the last line may end at EOF. Blank lines and lines beginning
-with `#` after optional ASCII spaces or tabs do not count as items.
+Supply a UTF-8 file with at most 10,000 items. A leading BOM is accepted.
+NUL bytes are rejected. For pip, rpm and dpkg, the file limit is 2 MiB.
+LF separates physical lines, one trailing CR is stripped, and the last line
+may end at EOF. Blank lines and lines beginning with `#` after optional ASCII
+spaces or tabs do not count as items.
 
 - **pip** accepts `NAME==VERSION` after trimming outer ASCII spaces. The name
   begins and ends with an ASCII letter or digit and can contain periods,
@@ -306,12 +307,61 @@ with `#` after optional ASCII spaces or tabs do not count as items.
   `dpkg-query -W`, or binary name, source name and version from
   `dpkg-query -W -f='${binary:Package}\t${source:Package}\t${Version}\n'`.
   Every item becomes a commented stub for review.
+- **cyclonedx** reads one CycloneDX 1.4, 1.5 or 1.6 JSON document. It numbers
+  objects in `components` from 1, visiting each component before its children
+  and then moving to its next sibling. Children count even if the parent
+  becomes a stub. `metadata` is not used to collect items, but it is still
+  subject to strict JSON checks, including duplicate-key rejection.
+- **spdx** reads one SPDX 2.3 JSON document. It numbers objects in `packages`
+  from 1 in list order. It looks for `purl` references in `externalRefs`
+  regardless of their category. Identical locator strings count as one purl.
 
-The draft records each item's physical line number. The first representable
-pin for a package supplies the spelling and version. Later pins become stubs.
+For both JSON formats, the file limit is 16 MiB and the nesting limit is
+64 arrays or objects, counting the document object as level 1. A missing
+`components` or `packages` list means no items there. The draft marks SBOM
+items by item number and text items by physical line number. The first
+representable pin for a package supplies the spelling and version. Later
+pins become stubs.
+
+SBOM stubs give one reason per item. Only the item's name, version field
+and selected purl can appear in the comment.
+
+| Reason | When it appears |
+|---|---|
+| `no purl` | There is no purl to use. |
+| `purl not valid` | A purl or locator is not a string, or the purl syntax is invalid. |
+| `more than one purl` | An SPDX package has different purl locator strings. |
+| `qualifier or subpath not supported` | A subpath is present or a qualifier is not allowed for the purl type. |
+| `no version` | The purl has no version. |
+| `version field not valid` | The item's version field is present but is not a string. |
+| `purl and version disagree` | The item's version field does not match the purl version or, for rpm, the full epoch, version and release. |
+| `purl type not mapped: TYPE` | The purl type has no mapping. |
+| `name not in the supported form` | The purl name or namespace does not fit the mapping. |
+| `version not in the supported form` | The purl version or rpm epoch does not fit the mapping. |
+| `Debian packages are not mapped` | The item reaches the Debian package mapping. |
+| `cannot be written as a watch` | The draft entry does not pass watch-list validation. |
+| `same package and version as item N` | Item N claims the package and emits the same version string. |
+| `another version of the package on item N` | Item N claims the package and emits a different version string. |
+
 Exit 0 prints `items N, watches W, stubs S`, including when all items are
 stubs. Exit 1 indicates a read, validation or publication failure. An existing
 destination prevents publication. Argparse uses exit 2 for invalid arguments.
+
+Known failures do not print item details or paths. JSON read failures do not
+print a position. No draft is published on failure.
+
+- For any format: `input file not readable`, `input is not UTF-8`,
+  `input contains NUL`, `draft validation failed`,
+  `draft destination not writable`.
+- For text: `input exceeds 2 MiB`, `input exceeds 10000 items at line N`.
+- For JSON: `input exceeds 16 MiB`, `input has a duplicate JSON key`,
+  `input has a non-finite number`, `input is not valid JSON`,
+  `input nests too deeply`, `input has an unpaired surrogate`,
+  `input exceeds 10000 items`.
+- For CycloneDX: `input is not a CycloneDX document`,
+  `unsupported CycloneDX version`, `components not a list of objects`.
+- For SPDX: `input is not an SPDX document`, `unsupported SPDX version`,
+  `packages not a list of objects`.
 
 Draft IDs are placeholders. Keep the live ID when replacing a package-only
 watch. Choose a fresh, unused ID when replacing a live `match` or
