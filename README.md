@@ -15,7 +15,7 @@ Cornicen is for homelabs and small networks. You tell it what you run. It watche
   Email uses the ntfy server’s own forwarding; Cornicen stores no mail credentials.
 - **Silent first run.** The first bootstrap records what already matches and sends one summary; after that you hear only about changes.
 
-**Status:** version 0.14.1, pre-1.0 and maintained. Changes land on `main`; the version is in `pyproject.toml`.
+**Status:** version 0.15.0, pre-1.0 and maintained. Changes land on `main`; the version is in `pyproject.toml`.
 
 ## Contents
 
@@ -196,7 +196,7 @@ All of these run inside the container (`docker compose exec cornicen python -m c
 | `report` | Everything that matched, grouped; filter with `--watch`, `--group`, `--format jsonl`. `--group unknown` (opt-in) lists matches whose applicability is unknown, with the reason |
 | `explain CVE --watch ID` | Why one CVE did or didn't match one watch |
 | `watch check` | Validate the watch list and show matches and near misses; `--file`, `--strict` |
-| `watch import --format {pip,rpm,dpkg} --out DRAFT INPUT` | Draft a watch list from a local package list |
+| `watch import --format {pip,rpm,dpkg,cyclonedx,spdx} --out DRAFT INPUT` | Draft a watch list from a local package list or JSON SBOM |
 | `outbox list` | Notifications waiting to be sent; `--failed` for retries |
 | `notify test` | Send a test notification |
 | `db backup --output PATH` | Consistent private copy of the database |

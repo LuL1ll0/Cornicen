@@ -282,6 +282,35 @@ On a rejected reload, the current list stays active.
 
 The acceptance self-test previews CVE List evidence only and can differ from a live pair decided by vendor advisories.
 
+### Package selectors from an SBOM
+
+`watch import` takes package identity only from the package URL (purl). It
+does not infer it from a name, group or CPE field. It also ignores dependency
+relationships and vulnerability data in the SBOM.
+
+| Purl type | Package name and collection selectors | Version scheme | Allowed qualifiers |
+|---|---|---|---|
+| `pypi` | Name and its normalized spelling at `https://pypi.python.org` and `https://pypi.org`, plus the same project paths as pip import | `dotted` | None |
+| `rpm` | Name at `https://access.redhat.com/downloads/content/package-browser` and `https://packages.fedoraproject.org`. The namespace is ignored. Both origins are guesses. | `opaque`, with the epoch as written or `(none)` before the version and release | `epoch`, `arch`, `distro`, `upstream`. Only `epoch` changes the watch. |
+| `maven` | `GROUP:ARTIFACT` at `https://repo.maven.apache.org/maven2` and `https://repo1.maven.org/maven2` | `dotted` | `type=jar` only |
+| `npm` | `NAME` or `@SCOPE/NAME` at `https://registry.npmjs.org` and `https://www.npmjs.com` | `semver` | None |
+
+Other types become stubs, including `deb`. Subpaths are not supported.
+Grouping and matching fold case in package names for all types, so Maven
+coordinates that differ only in case count as the same package. Collection
+URL paths remain case-sensitive.
+
+Most SBOM matches tell you that a CVE names your package. They do not
+tell you whether your version is affected. A match that only names the
+package has an `unknown` result. If the CVE is not known to be exploited,
+it shows under `report --group unknown` and can appear in the digest's
+unknown section. If it is known to be exploited, it can alert. Write a
+`match` line by hand for precise coverage.
+
+The 16 MiB and 10,000-item caps limit input size, not memory use.
+Parsing a dense 16 MiB JSON array of empty objects used about 450 MB of
+memory in one measurement.
+
 ## GitHub selectors
 
 The optional `github` array adds exact repository, ecosystem and package selectors.
