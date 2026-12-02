@@ -65,9 +65,9 @@ Matches are affected or unknown
 with exploitation evidence. Near misses include excluded or unknown versions
 and shared vendor or product names. The window uses the CVE publication time,
 falling back to local ingestion time. It performs no fetches; an empty database
-cannot establish coverage and reports "no records ingested yet". Use near misses
-to discover a CNA's vendor and product spelling, then add that scoped identity
-to `match` or a local alias group. For example, F5 publishes nginx as
+cannot establish coverage and reports "no records ingested yet". Open a near-miss
+CVE record to find the CNA's vendor and product spelling, then add that scoped
+identity to `match` or a local alias group. For example, F5 publishes nginx as
 `F5:NGINX Open Source`; the built-in aliases connect it to `nginx:nginx` and
 `f5:nginx`, while keeping `F5:NGINX Plus` separate. The example inventory uses
 real CNA identities for nginx, OpenWrt, nginx-ui and Jellyfin. Review near
@@ -277,7 +277,7 @@ route's existing evidence rules apply. Combining package evidence with
 vendor-advisory precedence is deferred.
 
 Cornicen uses package selectors only on the plain CVE List route.
-A package-only watch needs an ID that has never been used, unless it was already package-only.
+A package-only watch needs a fresh ID if the store still has watch state under that ID, unless the previous watch with it was already package-only.
 On a rejected reload, the current list stays active.
 
 The acceptance self-test previews CVE List evidence only and can differ from a live pair decided by vendor advisories.
@@ -351,7 +351,8 @@ held 368 such entries in 418,606 records, and a real 93-package environment
 reached none of them, while a control list of packages that do appear there
 reached 129 records. Treat an imported pip watch as a starting point: add a
 `match` entry with the vendor and product the CVE records use for any package
-you care about.
+you care about. [Writing `match` lines for the packages you run](onboarding.md)
+walks through a pip and a Debian example.
 
 RPM drafts guess two possible origins, the Red Hat package-browser root and
 the Fedora packages root. Review both against the actual package origin.
