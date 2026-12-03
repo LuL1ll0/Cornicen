@@ -76,7 +76,11 @@ repositories.
 ## Command failure diagnostics
 
 Untrusted text in every `command failed: <Type>: <message>` line passes through
-`public_text`, using loaded watches as private inventory when available. Fixed
+`public_text`, using loaded watches as private inventory when available. Numbers
+of three or more digits and dates and times are treated like words: withheld when
+they equal or contain inventory. One- and two-digit numbers pass. A `status` or
+`report` that fails on a database error prints only its failure result, with
+nothing derived from the watch list on either stream. Fixed
 roles, reasons and integer positions are built separately and remain visible even
 when inventory or a secret happens to equal a diagnostic word. File failures name
 the role (config, watch list, aliases_path, acceptance list, acceptance watch

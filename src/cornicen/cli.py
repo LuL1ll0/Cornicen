@@ -1,7 +1,7 @@
 # script-purpose: Run Cornicen and expose its local state and maintenance commands.
 # script-class: pipeline-tool
 # script-trigger: The cornicen command entry point.
-# script-tests: tests/test_cli.py, tests/test_cvelist_gap.py, tests/test_f2a.py, tests/test_f3a.py, tests/test_r11_differential.py, tests/test_package_matching.py, tests/test_stored_event_keys.py
+# script-tests: tests/test_cli.py, tests/test_cvelist_gap.py, tests/test_f2a.py, tests/test_f3a.py, tests/test_r11_differential.py, tests/test_package_matching.py, tests/test_stored_event_keys.py, tests/test_t3a_owners.py
 """Operator commands; read configuration, watches and the local database.
 
 Run and maintenance commands write database state; diagnostics read stored state.
@@ -9,10 +9,8 @@ Exit 0 on success, 1 on operational failure; argparse exits 2 for usage errors.
 """
 
 import argparse
-from contextlib import redirect_stderr, redirect_stdout
-from dataclasses import replace
+from contextlib import nullcontext, redirect_stderr, redirect_stdout
 from datetime import datetime, timedelta, timezone
-from io import StringIO
 import json
 import os
 from pathlib import Path
@@ -48,7 +46,8 @@ from cornicen.sources import cvelist_gap
 from cornicen.sources.epss import EpssSource
 from cornicen.sources.kev import KevSource
 from cornicen.store import Store
-from cornicen.watchlist import (collisions, load_watchlist, load_document, package_key,
+from cornicen.watchlist import (_ValidatedDocument, collisions, document_stamp, load_watchlist,
+                               load_document, package_key,
                                package_only, validate_watch_transition, WatchlistError)
 from cornicen.versions import Scheme, compare
 
@@ -236,42 +235,53 @@ def explain(store, watches, aliases, cve, watch_id):
         print('unknown watch ID: ' + watch_id)
         return 1
     from cornicen import advisory
-    db = store.connection
-    row = db.execute('SELECT json FROM records WHERE id=?', (cve,)).fetchone()
-    notices = []
-    routed = False
-    if _adapter_schema_present(store):
-        routed = Engine.route_for(db, cve, watch, aliases) == 'advisory'
-        notices, synology_only = _synology_notices(db, cve)
+    with store.transaction():
+        db = store.connection
+        row = db.execute('SELECT json FROM records WHERE id=?', (cve,)).fetchone()
+        notices = []
+        routed = False
+        if _adapter_schema_present(store):
+            routed = Engine.route_for(db, cve, watch, aliases) == 'advisory'
+            notices, synology_only = _synology_notices(db, cve)
+        applied_watches = store.get_meta('applied_watches_hash')
+        applied_aliases = store.get_meta('applied_aliases_hash')
+        skew = bool(applied_watches and applied_aliases and
+                    (applied_watches != Engine.watch_definitions_hash(watches)
+                     or applied_aliases != aliases.fingerprint()))
+        if not applied_watches or not applied_aliases:
+            print('applied configuration unknown')
+        elif skew:
+            print('matching configuration differs from what the daemon applied')
         if not routed and row is None and notices and synology_only:
             _print_synology_notices(notices, cve)
             return 0
-    print(f'Current-file evaluation: {watch.id} {cve}; version={watch.version}; '
-          f'scheme={watch.scheme.value}; alias_map_version={aliases.version}')
-    pair = store.connection.execute(
-        'SELECT * FROM pairs WHERE watch_id=? AND record_id=?', (watch_id, cve)).fetchone()
-    print('Stored pair state: ' + (json.dumps(dict(pair), sort_keys=True) if pair else 'none'))
-    if routed:
-        result = advisory.resolve(db, cve, watch, aliases,
-                                  record=_record(row) if row else None)
-        print(f'Current decision: applicability={result.state.value}; confidence={result.confidence}')
-        print('Evidence: ' + result.evidence)
+        print(f'Current-file evaluation: {watch.id} {cve}; version={watch.version}; '
+              f'scheme={watch.scheme.value}; alias_map_version={aliases.version}')
+        pair = store.connection.execute(
+            'SELECT * FROM pairs WHERE watch_id=? AND record_id=?', (watch_id, cve)).fetchone()
+        label = 'Applied pair state: ' if skew else 'Stored pair state: '
+        print(label + (json.dumps(dict(pair), sort_keys=True) if pair else 'none'))
+        if routed:
+            result = advisory.resolve(db, cve, watch, aliases,
+                                      record=_record(row) if row else None)
+            print(f'Current decision: applicability={result.state.value}; confidence={result.confidence}')
+            print('Evidence: ' + result.evidence)
+            _print_synology_notices(notices, cve)
+            return 0
+        if row is None:
+            print('Current decision: retained record unavailable; applicability unknown')
+            _print_synology_notices(notices, cve)
+            return 1
+        kev = store.connection.execute('SELECT json FROM kev WHERE cve=?', (cve,)).fetchone()
+        result = resolve(_record(row), json.loads(kev[0]) if kev else None, watch, aliases, packages=True)
+        if result is None:
+            print('Current decision: identity miss; no identity match')
+        else:
+            print(f'Current decision: applicability={result.state.value}; '
+                  f'exploited={str(result.exploited).lower()}; confidence={result.confidence}')
+            print('Evidence: ' + result.evidence)
         _print_synology_notices(notices, cve)
         return 0
-    if row is None:
-        print('Current decision: retained record unavailable; applicability unknown')
-        _print_synology_notices(notices, cve)
-        return 1
-    kev = store.connection.execute('SELECT json FROM kev WHERE cve=?', (cve,)).fetchone()
-    result = resolve(_record(row), json.loads(kev[0]) if kev else None, watch, aliases, packages=True)
-    if result is None:
-        print('Current decision: identity miss; no identity match')
-    else:
-        print(f'Current decision: applicability={result.state.value}; '
-              f'exploited={str(result.exploited).lower()}; confidence={result.confidence}')
-        print('Evidence: ' + result.evidence)
-    _print_synology_notices(notices, cve)
-    return 0
 
 
 def outbox_list(store, failed):
@@ -431,16 +441,15 @@ def _status_source(source, store, now, config):
 
 def status_json(store, now, config, *, document=None, binding=None):
     from cornicen.adapters import status
-    if store is None and config is not None and config.versions_path is not None:
-        config = replace(config, versions_path=None)
-        if binding is not None:
-            document = None
-            binding = None
-    if document is None:
+    if store is not None and document is None:
         document, binding = _diagnostic_document(config, store)
     result = dict(schema_version=1, available=False, container_healthy=False,
                   sources={}, adapters=status(config.adapters if config else None), baseline_complete=False, reconcile_at=None, github=github_status(store),
-                  release_checks=release_check_count(config, store, document=document))
+                  release_checks=release_check_count(config, store, document=document) if store is not None else 0)
+    if store is None:
+        result['accepted'] = []
+        sys.stdout.write(json.dumps(result, sort_keys=True) + '\n')
+        return 1
     if store is not None and not _adapter_schema_present(store):
         result.pop('adapters')
     eol_ids = _eol_ids(config, document)
@@ -467,7 +476,7 @@ def status_json(store, now, config, *, document=None, binding=None):
         result['accepted'] = _accepted(document, config, store, now or datetime.now(timezone.utc))
     if store is not None and binding is not None:
         result[versionsfile.UNCONFIRMED] = _freshness_rows(binding, now, config)
-    print(json.dumps(result, sort_keys=True))
+    sys.stdout.write(json.dumps(result, sort_keys=True) + '\n')
     return 0 if result['available'] else 1
 
 
@@ -476,108 +485,110 @@ REPORT_GROUPS = (*DEFAULT_REPORT_GROUPS, 'unknown')
 
 
 def report(store, args, eol_ids=(), config=None, now=None, *, document=None, binding=None, output=None):
-    accepted = None
-    watches, entries = (), ()
-    now = now or datetime.now(timezone.utc)
-    if config is not None:
-        if document is None:
-            document, binding = _diagnostic_document(config, store)
-            eol_ids = _eol_ids(config, document, args.watch)
-        if document:
-            watches, entries = document
-            by_id = {watch.id.casefold(): watch for watch in watches}
-            accepted = [dict(accept.detail(entry), watch_id=entry.watch, cve=entry.cve,
-                             state=accept.state(entry, by_id, now, config.timezone))
-                        for entry in entries]
-    by_pair = {(e['watch_id'].casefold(), e['cve']): e for e in accepted or ()}
+    snapshot = nullcontext() if store.connection.in_transaction else store.transaction()
+    with snapshot:
+        accepted = None
+        watches, entries = (), ()
+        now = now or datetime.now(timezone.utc)
+        if config is not None:
+            if document is None:
+                document, binding = _diagnostic_document(config, store)
+                eol_ids = _eol_ids(config, document, args.watch)
+            if document:
+                watches, entries = document
+                by_id = {watch.id.casefold(): watch for watch in watches}
+                accepted = [dict(accept.detail(entry), watch_id=entry.watch, cve=entry.cve,
+                                 state=accept.state(entry, by_id, now, config.timezone))
+                            for entry in entries]
+        by_pair = {(e['watch_id'].casefold(), e['cve']): e for e in accepted or ()}
 
-    def annotation(row):
-        entry = by_pair.get((row['watch_id'].casefold(), row['record_id']))
-        return {key: entry[key] for key in ('reason', 'until', 'version', 'state')} if entry else None
+        def annotation(row):
+            entry = by_pair.get((row['watch_id'].casefold(), row['record_id']))
+            return {key: entry[key] for key in ('reason', 'until', 'version', 'state')} if entry else None
 
-    pair_columns = 'SELECT watch_id,record_id,state,alias_map_version FROM pairs WHERE '
-    groups = (
-        ('Baseline: affected', pair_columns + "baseline=1 AND state='affected'"),
-        ('Baseline: exploited (unknown version)', pair_columns +
-         "baseline=1 AND state='unknown' AND exploited=1"),
-        ('Open matches', pair_columns +
-         "baseline=0 AND (state='affected' OR (state='unknown' AND exploited=1))"),
-        ('Not affected (recorded, no alert)', pair_columns + "state='not_affected'"),
-        ('Dead letters', 'SELECT source,record_id,attempts FROM dead_letters'),
-    )
-    selected = []
-    for (group, (label, query)) in zip(DEFAULT_REPORT_GROUPS, groups):
-        if args.group and group not in args.group:
-            continue
-        params = ()
-        if args.watch:
-            if group == 'dead-letters':
+        pair_columns = 'SELECT watch_id,record_id,state,alias_map_version FROM pairs WHERE '
+        groups = (
+            ('Baseline: affected', pair_columns + "baseline=1 AND state='affected'"),
+            ('Baseline: exploited (unknown version)', pair_columns +
+             "baseline=1 AND state='unknown' AND exploited=1"),
+            ('Open matches', pair_columns +
+             "baseline=0 AND (state='affected' OR (state='unknown' AND exploited=1))"),
+            ('Not affected (recorded, no alert)', pair_columns + "state='not_affected'"),
+            ('Dead letters', 'SELECT source,record_id,attempts FROM dead_letters'),
+        )
+        selected = []
+        for (group, (label, query)) in zip(DEFAULT_REPORT_GROUPS, groups):
+            if args.group and group not in args.group:
                 continue
-            query += ' AND watch_id IN (' + ','.join('?' for _ in args.watch) + ')'
-            params = tuple(args.watch)
-        selected.append((group, label, query, params))
-    unknown_selected = 'unknown' in (args.group or ())
-    unknown_items = []
-    unknown_accepted = 0
-    if unknown_selected:
-        watch_ids = {watch.id.casefold() for watch in watches}
-        if args.watch:
-            watch_ids.intersection_update(watch.casefold() for watch in args.watch)
-        for row in unknowns.rows(store.connection, watch_ids):
-            entry = annotation(row)
-            unknown_accepted += entry is not None and entry['state'] == 'active'
-            unknown_items.append(dict(
-                watch_id=row['watch_id'], record_id=row['record_id'], state=row['state'],
-                alias_map_version=row['alias_map_version'], accepted=entry,
-                reason=unknowns.classify(row['evidence'])))
-    if binding is not None:
-        # Report rows do not query cursors. Check that schema before emitting freshness.
-        versionsfile.probe_report_cursors(store.connection)
-    text_format = args.format == 'text'
-    if text_format:
-        totals = report_counts(store.connection, watches, entries, now,
-                               config.timezone if config else 'UTC',
-                               groups=args.group, watch_ids=args.watch)
-        count_keys = ('affected', 'exploited_unknown', 'open', 'not_affected', 'dead_letters')
-        keys_by_group = dict(zip(DEFAULT_REPORT_GROUPS, count_keys))
-        counts = [f'{label}: {totals[keys_by_group[group]]}'
-                  for group, label, query, params in selected]
+            params = ()
+            if args.watch:
+                if group == 'dead-letters':
+                    continue
+                query += ' AND watch_id IN (' + ','.join('?' for _ in args.watch) + ')'
+                params = tuple(args.watch)
+            selected.append((group, label, query, params))
+        unknown_selected = 'unknown' in (args.group or ())
+        unknown_items = []
+        unknown_accepted = 0
         if unknown_selected:
-            counts.append(f'Unknown (not alerting): {len(unknown_items) - unknown_accepted}')
-        if accepted:
-            counts.append(f"Accepted (not alerting): {totals['accepted'] + unknown_accepted}")
-        print('Summary: ' + '; '.join(counts))
-        _coverage_notice(eol_ids, output=output)
-    else:
-        _coverage_notice(eol_ids, file=sys.stderr, output=output)
-    if config is not None and accepted is None:
-        print(_ACCEPTS_UNREADABLE, file=sys.stderr)
-    for group, label, query, params in selected:
+            watch_ids = {watch.id.casefold() for watch in watches}
+            if args.watch:
+                watch_ids.intersection_update(watch.casefold() for watch in args.watch)
+            for row in unknowns.rows(store.connection, watch_ids):
+                entry = annotation(row)
+                unknown_accepted += entry is not None and entry['state'] == 'active'
+                unknown_items.append(dict(
+                    watch_id=row['watch_id'], record_id=row['record_id'], state=row['state'],
+                    alias_map_version=row['alias_map_version'], accepted=entry,
+                    reason=unknowns.classify(row['evidence'])))
+        if binding is not None:
+            # Report rows do not query cursors. Check that schema before emitting freshness.
+            versionsfile.probe_report_cursors(store.connection)
+        text_format = args.format == 'text'
         if text_format:
-            print(label + ':')
-        order = 'source,record_id' if group == 'dead-letters' else 'watch_id,record_id'
-        for row in store.connection.execute(query + ' ORDER BY ' + order, params):
-            item = dict(row)
-            if accepted is not None and group != 'dead-letters':
-                item['accepted'] = annotation(row)
-            if args.format == 'jsonl':
-                item.update(schema_version=1, group=group)
-            print(json.dumps(item, sort_keys=True))
-    if unknown_selected:
-        if text_format:
-            print('Unknown applicability (not alerting):')
-        for item in unknown_items:
-            if args.format == 'jsonl':
-                item.update(schema_version=1, group='unknown')
-            print(json.dumps(item, sort_keys=True))
-    if binding is not None:
-        if text_format:
-            _print_freshness(binding, now, config)
+            totals = report_counts(store.connection, watches, entries, now,
+                                   config.timezone if config else 'UTC',
+                                   groups=args.group, watch_ids=args.watch)
+            count_keys = ('affected', 'exploited_unknown', 'open', 'not_affected', 'dead_letters')
+            keys_by_group = dict(zip(DEFAULT_REPORT_GROUPS, count_keys))
+            counts = [f'{label}: {totals[keys_by_group[group]]}'
+                      for group, label, query, params in selected]
+            if unknown_selected:
+                counts.append(f'Unknown (not alerting): {len(unknown_items) - unknown_accepted}')
+            if accepted:
+                counts.append(f"Accepted (not alerting): {totals['accepted'] + unknown_accepted}")
+            print('Summary: ' + '; '.join(counts))
+            _coverage_notice(eol_ids, output=output)
         else:
-            result = dict(schema_version=1)
-            result[versionsfile.UNCONFIRMED] = _freshness_rows(binding, now, config)
-            print(json.dumps(result, sort_keys=True))
-    return 0
+            _coverage_notice(eol_ids, file=sys.stderr, output=output)
+        if config is not None and accepted is None:
+            print(_ACCEPTS_UNREADABLE, file=sys.stderr)
+        for group, label, query, params in selected:
+            if text_format:
+                print(label + ':')
+            order = 'source,record_id' if group == 'dead-letters' else 'watch_id,record_id'
+            for row in store.connection.execute(query + ' ORDER BY ' + order, params):
+                item = dict(row)
+                if accepted is not None and group != 'dead-letters':
+                    item['accepted'] = annotation(row)
+                if args.format == 'jsonl':
+                    item.update(schema_version=1, group=group)
+                print(json.dumps(item, sort_keys=True))
+        if unknown_selected:
+            if text_format:
+                print('Unknown applicability (not alerting):')
+            for item in unknown_items:
+                if args.format == 'jsonl':
+                    item.update(schema_version=1, group='unknown')
+                print(json.dumps(item, sort_keys=True))
+        if binding is not None:
+            if text_format:
+                _print_freshness(binding, now, config)
+            else:
+                result = dict(schema_version=1)
+                result[versionsfile.UNCONFIRMED] = _freshness_rows(binding, now, config)
+                print(json.dumps(result, sort_keys=True))
+        return 0
 
 
 class _ArgumentParser(argparse.ArgumentParser):
@@ -646,17 +657,39 @@ def main(argv=None):
     return _command(_parser().parse_args(argv))
 
 
-def _status_command(args, config):
-    stdout, stderr = StringIO(), StringIO()
-    with redirect_stdout(stdout), redirect_stderr(stderr):
-        code = _command(args, config=config)
-    if code:
-        # Keep the declared-only unavailable status, including any legacy notices.
-        _command(args, config=replace(config, versions_path=None))
+def _status(store, args, config, now, document, binding, eol_ids, output):
+    if args.json:
+        return status_json(store, now(), config, document=document, binding=binding)
+    sources = {'cvelist', 'kev', 'epss'}
+    sources.update(active_sources(store, config))
+    for source in sorted(sources):
+        state, detail = _status_source(source, store, now(), config)
+        detail = safe_message(RuntimeError(detail), config.ntfy_token, config.github_token, config.deadman_url, config.webhook_url, config.webhook_secret)
+        print(f'{source}: {state}; {detail}')
+    if store.get_meta(cvelist_gap.DAYS) is not None:
+        for line in cvelist_gap.status_lines(cvelist_gap.status(store, now())):
+            print(line)
+    print('release checks: ' + str(release_check_count(config, store, document=document)))
+    if _adapter_schema_present(store):
+        from cornicen.adapters import status_lines
+        adapter_lines = status_lines(config.adapters)
+        github_adapter = next(line for line in adapter_lines if line.startswith('github: '))
+        print(github_status_line(store) + '; advisory adapter: ' + github_adapter.split(': ', 1)[1])
+        for line in adapter_lines:
+            if not line.startswith('github: '):
+                print(line)
     else:
-        sys.stdout.write(stdout.getvalue())
-        sys.stderr.write(stderr.getvalue())
-    return code
+        print(github_status_line(store))
+    print('container: ' + ('healthy' if container_healthy(store, now(), config) else 'unhealthy'))
+    print('reconcile: ' + (store.get_meta('reconcile_at') or 'none'))
+    if document:
+        _accepted_text(_accepted(document, config, store, now()))
+    else:
+        print('accepted: not checked (watch list unreadable)')
+    _coverage_notice(eol_ids, output=output)
+    if binding is not None:
+        _print_freshness(binding, now(), config)
+    return 0
 
 
 def _command(args, *, config=None):
@@ -667,15 +700,13 @@ def _command(args, *, config=None):
     is_report = args.command == 'report'
     operator = is_status or is_report
     overlay = False
-    atomic_report = False
+    flushing = False
     startup_bound = False
-    report_inventory = None
+    diagnostic_inventory = []
     global _notice_printed
     _notice_printed = False
     eol_ids = []
     notice_file = None
-    document = None
-    binding = None
     try:
         if args.command == 'version':
             scheme = Scheme(args.scheme)
@@ -695,10 +726,7 @@ def _command(args, *, config=None):
             env = os.environ if running else {
                 key: value for key, value in os.environ.items() if key != 'CORNICEN_GITHUB_TOKEN_FILE'}
             config = load_config(args.config, env)
-            if is_status and config.versions_path is not None:
-                return _status_command(args, config)
-        overlay = is_status and config.versions_path is not None
-        atomic_report = is_report and config.versions_path is not None
+        overlay = operator and config.versions_path is not None
         now = lambda: datetime.now(timezone.utc)
         if args.command == 'notify':
             n = Notification('test-' + now().isoformat(), '', 'notification test', ('test',),
@@ -736,37 +764,54 @@ def _command(args, *, config=None):
             return (3 if any(item.verdict == 'could not check' for item in outcomes) else
                     1 if any(item.verdict == 'regression' for item in outcomes) else 0)
         versions = None
+        validated_document = None
         if running and config.versions_path is not None:
+            stamp = document_stamp(config.watchlist_path)
             watches, accepts = load_document(config.watchlist_path)
+            loaded_stamp = document_stamp(config.watchlist_path)
             declared_watches = watches
             versions = versionsfile.parse_versions(versionsfile.read_versions(config.versions_path))
             watches = versionsfile.bind_versions(versions, watches).effective
             startup_bound = True
+            if stamp is not None and loaded_stamp == stamp:
+                validated_document = _ValidatedDocument(config.watchlist_path, stamp, watches, accepts)
         if not running and not Path(config.db_path).is_file():
-            if overlay:
-                return 1
             if is_status and args.json:
                 return status_json(None, now(), config)
             if args.command == 'db':
                 raise FileNotFoundError(file_error('database', FileNotFoundError()))
-            if operator and not atomic_report:
-                eol_ids = _eol_ids(config, watch_ids=getattr(args, 'watch', None))
             print('unhealthy: database unavailable')
-            if not atomic_report:
-                _coverage_notice(eol_ids, file=notice_file)
+            _coverage_notice(eol_ids, file=notice_file)
             return 1
         try:
             store = Store(config.db_path, read_only=args.command not in ('run', 'adapter', cvelist_gap.COMMAND))
         except (OSError, sqlite3.Error):
             if args.command == 'db':
                 raise ValueError(file_error('database', PermissionError())) from None
-            if (is_report and not atomic_report) or (is_status and not args.json):
-                eol_ids = _eol_ids(config, watch_ids=getattr(args, 'watch', None))
             raise
-        if operator and not atomic_report:
-            document, binding = _diagnostic_document(config, store)
-            if is_report or not args.json:
-                eol_ids = _eol_ids(config, document, getattr(args, 'watch', None))
+        if operator:
+            output = versionsfile.ReportOutput()
+            try:
+                with redirect_stdout(output.stream(sys.stdout)), redirect_stderr(output.stream(sys.stderr)):
+                    if is_report:
+                        with store.transaction():
+                            document, binding = _diagnostic_document(config, store, inventory=diagnostic_inventory)
+                            eol_ids = _eol_ids(config, document, args.watch)
+                            code = report(store, args, eol_ids, config, now(), document=document,
+                                          binding=binding, output=output)
+                    else:
+                        document, binding = _diagnostic_document(config, store, inventory=diagnostic_inventory)
+                        eol_ids = _eol_ids(config, document)
+                        code = _status(store, args, config, now, document, binding, eol_ids, output)
+            finally:
+                if is_status and args.json:
+                    # A close failure must discard the spool too.
+                    connection, store = store.connection, None
+                    connection.close()
+            # Stream errors after a successful read still use the legacy diagnostic.
+            flushing = True
+            output.flush()
+            return code
         if args.command == 'run':
             store.migrate()
         if args.command == cvelist_gap.COMMAND:
@@ -788,68 +833,25 @@ def _command(args, *, config=None):
             healthy = container_healthy(store, now(), config)
             print('healthy' if healthy else 'unhealthy')
             return 0 if healthy else 1
-        if is_status:
-            if args.json:
-                return status_json(store, now(), config, document=document, binding=binding)
-            sources = {'cvelist', 'kev', 'epss'}
-            sources.update(active_sources(store, config))
-            for source in sorted(sources):
-                state, detail = _status_source(source, store, now(), config)
-                detail = safe_message(RuntimeError(detail), config.ntfy_token, config.github_token, config.deadman_url, config.webhook_url, config.webhook_secret)
-                print(f'{source}: {state}; {detail}')
-            if store.get_meta(cvelist_gap.DAYS) is not None:
-                for line in cvelist_gap.status_lines(cvelist_gap.status(store, now())):
-                    print(line)
-            print('release checks: ' + str(release_check_count(config, store, document=document)))
-            if _adapter_schema_present(store):
-                from cornicen.adapters import status_lines
-                adapter_lines = status_lines(config.adapters)
-                github_adapter = next(line for line in adapter_lines if line.startswith('github: '))
-                print(github_status_line(store) + '; advisory adapter: ' + github_adapter.split(': ', 1)[1])
-                for line in adapter_lines:
-                    if not line.startswith('github: '):
-                        print(line)
-            else:
-                print(github_status_line(store))
-            print('container: ' + ('healthy' if container_healthy(store, now(), config) else 'unhealthy'))
-            print('reconcile: ' + (store.get_meta('reconcile_at') or 'none'))
-            if document:
-                _accepted_text(_accepted(document, config, store, now()))
-            else:
-                print('accepted: not checked (watch list unreadable)')
-            _coverage_notice(eol_ids)
-            if binding is not None:
-                _print_freshness(binding, now(), config)
-            return 0
         if args.command == 'outbox':
             return outbox_list(store, args.failed)
-        if is_report:
-            if not atomic_report:
-                return report(store, args, eol_ids, config, now(), document=document, binding=binding)
-            output = versionsfile.ReportOutput()
-            report_inventory = []
-            with redirect_stdout(output.stream(sys.stdout)), redirect_stderr(output.stream(sys.stderr)):
-                document, binding = _diagnostic_document(config, store, inventory=report_inventory)
-                eol_ids = _eol_ids(config, document, args.watch)
-                code = report(store, args, eol_ids, config, now(), document=document,
-                              binding=binding, output=output)
-            # Once rendering succeeds, use the legacy error path for stream failures.
-            atomic_report = False
-            output.flush()
-            return code
         if args.command == 'db':
             backup(store.connection, args.output)
             print('SQLite backup created: ' + str(args.output))
             print('Back up watch/config/alias files separately.')
             return 0
         if versions is None:
+            stamp = document_stamp(config.watchlist_path) if running else None
             watches, accepts = load_document(config.watchlist_path)
+            if stamp is not None and document_stamp(config.watchlist_path) == stamp:
+                validated_document = _ValidatedDocument(config.watchlist_path, stamp, watches, accepts)
         aliases = AliasMap.load(extra=config.aliases_path)
         if args.command == 'explain':
             return explain(store, watches, aliases, args.cve, args.watch)
         if args.command == 'replay':
             return replay(store, watches, aliases, args.list)
-        engine = Engine(store, watches, aliases, config, now, _notifier(config), accepts=accepts)
+        engine = Engine(store, watches, aliases, config, now, _notifier(config), accepts=accepts,
+                        validated_document=validated_document)
         http = Http(config.user_agent, config.user_agent_overrides,
                     data_dir=Path(config.db_path).parent,
                     download_budgets=config.download_budgets, github_token=config.github_token)
@@ -865,10 +867,9 @@ def _command(args, *, config=None):
             scheduler.declared_watches = declared_watches
         return scheduler.run()
     except Exception as error:
-        if overlay:
-            return 1
+        discarded = not flushing or isinstance(error, UnicodeEncodeError)
         if is_status and args.json:
-            return status_json(None, None, config, document=document)
+            return status_json(None, None, config)
         if (args.command == 'watch' and args.watch_command == 'check' and isinstance(error, WatchlistError)
                 and (args.file is not None or args.strict
                      or any(problem.startswith('accept entry ') for problem in error.problems))):
@@ -878,15 +879,14 @@ def _command(args, *, config=None):
                                     config.github_token if config else None,
                                     config.deadman_url if config else None, config.webhook_url if config else None, config.webhook_secret if config else None))
             return 1
-        if atomic_report and report_inventory is None:
-            report_inventory = []
+        if overlay and not diagnostic_inventory:
             try:
-                _diagnostic_document(config, None, inventory=report_inventory)
+                _diagnostic_document(config, None, inventory=diagnostic_inventory)
             except Exception:
                 # Opening the store failed before inventory was loaded.
                 pass
-        if report_inventory is not None:
-            watches = report_inventory
+        if diagnostic_inventory:
+            watches = diagnostic_inventory
         elif config is not None and not watches:
             try:
                 watches, _ = load_document(config.watchlist_path)
@@ -897,7 +897,7 @@ def _command(args, *, config=None):
             watches = (*declared_watches, *watches)
         error_name = redact_tokens(type(error).__name__, config.ntfy_token if config else None, config.github_token if config else None, config.deadman_url if config else None, config.webhook_url if config else None, config.webhook_secret if config else None)
         error_name = public_token(error_name, watches) or 'Exception'
-        if atomic_report or startup_bound:
+        if (is_report and overlay and not flushing) or startup_bound:
             print(versionsfile.COMMAND_FAILURE.format(error_name))
             return 1
         fixed = error.args[0] if error.args and type(error.args[0]) is FixedDiagnostic else None
@@ -925,7 +925,9 @@ def _command(args, *, config=None):
         else:
             message = public_text(message, watches)
         print(f'command failed: {error_name}: {message}')
-        _coverage_notice(eol_ids, file=notice_file)
+        # Overlay status wrote its buffered notice only after stdout succeeded.
+        if not operator or (not discarded and not (is_status and overlay)):
+            _coverage_notice(eol_ids, file=notice_file)
         return 2 if args.command == 'selftest' else 1
     finally:
         if store is not None:

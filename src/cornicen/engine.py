@@ -1,12 +1,13 @@
 # script-purpose: Evaluate local feed evidence and deliver durable notifications.
 # script-class: pipeline-tool
 # script-trigger: Cornicen scheduler cycles and local command paths.
-# script-tests: tests/test_engine.py, tests/test_f3a.py, tests/test_f3b.py, tests/test_r11_differential.py, tests/test_r11_shells.py, tests/test_r11_integration.py, tests/test_task1_b1.py, tests/test_task1_b2.py, tests/test_task3_a.py, tests/test_task4_a.py, tests/test_cvelist_gap.py, tests/test_package_matching.py, tests/test_stored_event_keys.py
+# script-tests: tests/test_engine.py, tests/test_f3a.py, tests/test_f3b.py, tests/test_r11_differential.py, tests/test_r11_shells.py, tests/test_r11_integration.py, tests/test_task1_b1.py, tests/test_task1_b2.py, tests/test_task3_a.py, tests/test_task4_a.py, tests/test_cvelist_gap.py, tests/test_package_matching.py, tests/test_stored_event_keys.py, tests/test_t3a_owners.py
 """Read feed results and stored evidence; write SQLite state and notification outbox.
 
 Library API with no process exit codes; callers report operational failures.
 """
 from collections.abc import Callable, Sequence
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
@@ -20,18 +21,24 @@ from cornicen import applicability, cnascope, validate
 from cornicen import accept, advice, advisory, unknowns
 from cornicen.applicability import Result, State
 from cornicen.config import Config
+from cornicen.diagnostics import CycleFailure
 from cornicen.gap_protocol import DAYS_OPEN, HEALTH_EPISODE, OLDEST_OPEN, SOURCE as GAP_SOURCE
 from cornicen.gap_protocol import health_component
+from cornicen.health import coverage_problem
 from cornicen.identity import AliasMap
 from cornicen.model import FetchStatus, IngestResult, Notification, Notifier, Origin
-from cornicen.render import health_body, render
+from cornicen.render import WATCHLIST_HEALTH_DETAILS, health_body, health_reason, render
 from cornicen.store import record_ssvc
 from cornicen.scheduler import redact_tokens, safe_message
 from cornicen.outbox import deliver
 from cornicen.store import Store, TransactionAborted
 from cornicen.watchlist import (Watch, GitHubSelector, OsvSelector, PackageSelector, package_only,
-                               product_label, validate_watch_transition)
+                               document_stamp, product_label, validate_watch_transition)
 from cornicen.versions import Scheme
+
+
+def _health_notice_key(source, episode=''):
+    return f'|{source}|health|{episode}'
 
 
 class AdvisoryEvaluationFailed(Exception):
@@ -88,7 +95,9 @@ class Engine:
                                     self._now().isoformat().replace('+00:00', 'Z'), on_health=self._health)
 
     def __init__(self, store: Store, watches: tuple[Watch, ...], aliases: AliasMap,
-                 config: Config, clock: Callable[[], datetime], notifier: Notifier, accepts=(), release_checker=None):
+                 config: Config, clock: Callable[[], datetime], notifier: Notifier, accepts=(), release_checker=None,
+                 *, validated_document=None):
+        self._require_reload_owner(store.connection)
         self.release_checker = release_checker
         self.accepts = tuple(accepts)
         self.acceptance_holds = frozenset()
@@ -97,10 +106,14 @@ class Engine:
         self.db = store.connection
         self.report = CycleReport()
         self._pending_report = CycleReport()
+        self._reload_report = None
         self._attempted_records = set()
         self._identity_version = None
-        with store.transaction():
+        with self._reload_transaction():
             validate_watch_transition(store, watches)
+            if (validated_document is not None and store.get_meta('watchlist_rejected') is not None
+                    and validated_document.matches(config.watchlist_path, watches, self.accepts)):
+                self._clear_watchlist_rejection()
             saved = store.get_meta('applied_watches')
             if store.get_meta('bootstrap_started_at') is None:
                 store.set_meta('bootstrap_started_at', self._now().isoformat())
@@ -111,6 +124,7 @@ class Engine:
             aliases_changed = saved_aliases_hash != aliases_hash
             revision_changed = (store.get_meta('applied_matching_revision')
                                 != str(applicability.MATCHING_REVISION))
+            rematched = False
             if (saved is None
                     and not self.db.execute('SELECT 1 FROM records UNION SELECT 1 FROM pairs LIMIT 1').fetchone()):
                 self._save_watches()
@@ -127,16 +141,13 @@ class Engine:
                 previous_ids = ({row[0] for row in self.db.execute('SELECT DISTINCT watch_id FROM pairs')}
                                 if saved is None else None)
                 self.reload_watches(watches, force_all=revision_changed, previous_ids=previous_ids)
+                rematched = True
             self._initialize_epss_crossings()
             # Commit with the re-match so an interrupted startup tries again.
             store.set_meta('applied_aliases_hash', aliases_hash)
             store.set_meta('applied_matching_revision', applicability.MATCHING_REVISION)
-            rejected = self.db.execute("SELECT detail FROM health WHERE source='watchlist' AND state='unhealthy'").fetchone()
-            pending = self.db.execute("SELECT 1 FROM retry_queue WHERE source='watchlist' UNION ALL SELECT 1 FROM dead_letters WHERE source='watchlist'").fetchone()
-            if rejected and rejected[0] == 'Watchlist reload rejected' and not pending:
-                self.report = self._pending_report
-                self._health('watchlist', 'healthy', 'Watchlist startup validation succeeded')
-                self.report = CycleReport()
+            if not rematched:
+                self._watchlist_health(healthy_detail='Watchlist startup validation succeeded')
         if self._identity_version is None:
             self._cache_watch_identities()
 
@@ -237,6 +248,35 @@ class Engine:
         canonical = self._canonical_watches(self.watches)
         self.store.set_meta('applied_watches', canonical)
         self.store.set_meta('applied_watches_hash', sha256(canonical.encode()).hexdigest())
+
+    @classmethod
+    def watch_definitions_hash(cls, watches):
+        return sha256(cls._canonical_watches(watches).encode()).hexdigest()
+
+    @contextmanager
+    def _reload_transaction(self):
+        """Collect report entries until the outer reload transaction commits."""
+        parent = self._reload_report
+        if parent is None:
+            self._require_reload_owner(self.db)
+        previous = self.report
+        local = CycleReport()
+        self.report = self._reload_report = local
+        try:
+            with self.store.transaction():
+                yield
+            target = parent if parent is not None else self._pending_report
+            target.events.extend(local.events)
+            target.health_changes.extend(local.health_changes)
+        finally:
+            self.report = previous
+            self._reload_report = parent
+
+    @staticmethod
+    def _require_reload_owner(db):
+        """An external transaction cannot publish or roll back in-memory reload state."""
+        if db.in_transaction:
+            raise RuntimeError('reload requires an independent transaction')
 
     def _now(self):
         return self.clock().astimezone(timezone.utc)
@@ -757,26 +797,109 @@ class Engine:
             self.store.set_meta('kev_initialized', '1')
         self.db.execute('DELETE FROM meta WHERE k=?', ('pending_ingest:' + source,))
 
-    def _health(self, source, state, detail, reason=None, *, health_fields=None):
-        error = (redact_tokens(type(detail).__name__, self.config.ntfy_token, self.config.github_token, self.config.deadman_url, self.config.webhook_url, self.config.webhook_secret)
-                 if isinstance(detail, Exception) else None)
-        detail = safe_message(detail if error else RuntimeError(detail), self.config.ntfy_token, self.config.github_token, self.config.deadman_url, self.config.webhook_url, self.config.webhook_secret)
-        if error:
-            detail = (error + ': ' + detail)[:300]
+    def _clear_watchlist_rejection(self):
+        self.db.execute('DELETE FROM meta WHERE k=?', ('watchlist_rejected',))
+
+    def _watchlist_work(self):
+        return self.db.execute("SELECT 1 FROM retry_queue WHERE source='watchlist' "
+                               "UNION ALL SELECT 1 FROM dead_letters WHERE source='watchlist' LIMIT 1"
+                               ).fetchone() is not None
+
+    def _watchlist_episode(self, state):
+        episode = self.store.get_meta('health_episode:watchlist')
+        if episode is not None:
+            row = self.db.execute('SELECT * FROM outbox WHERE pair_key=?',
+                                  (_health_notice_key('watchlist', episode),)).fetchone()
+            if (row is not None and row['urgency'] == 'health'
+                    and json.loads(row['reasons_json']) == [state]):
+                body = json.loads(row['body_json'])
+                if body.get('state') == state and body.get('record_id') == 'watchlist':
+                    return row, body
+        return None, None
+
+    def _watchlist_health(self, *, healthy_detail='Watchlist reload validation succeeded',
+                          retry_detail=None, record_healthy=False,
+                          reconcile=False, reload_followup=False):
+        """Write the verdict in the caller's transaction, at its health slot."""
+        rejected = self.store.get_meta('watchlist_rejected') is not None
+        pending = self._watchlist_work()
+        old = self.db.execute("SELECT * FROM health WHERE source='watchlist'").fetchone()
+        prior_state = old['state'] if old else 'healthy'
+        if rejected or pending:
+            state = 'unhealthy'
+            reason = ('rejected+retries' if pending else 'rejected') if rejected else 'retries'
+            dead = [r[0] for r in self.db.execute(
+                "SELECT record_id FROM dead_letters WHERE source='watchlist'")]
+            if dead:
+                detail = 'Dead-letter records: ' + ', '.join(dead) + '; failed after 5 attempts'
+            elif pending:
+                detail = retry_detail or 'Re-match failed; retry pending'
+                if rejected:
+                    detail += '; Watchlist reload rejected'
+            else:
+                detail = 'Watchlist reload rejected'
+            last_error = self.store.get_meta('last_error:watchlist')
+            if last_error and (dead or not pending or retry_detail is not None):
+                detail += '; last error: ' + validate.error_detail(last_error)
+        else:
+            state, detail, reason = 'healthy', healthy_detail, 'recovered'
+
+        rewrite = None
+        if old is not None and prior_state == state:
+            row, body = self._watchlist_episode(state)
+            if (row is not None and row['sent_at'] is None
+                    and health_reason('watchlist', body) != reason):
+                rewrite = row, body
+        write_health = prior_state != state or state == 'unhealthy' or record_healthy
+        if reconcile and prior_state == state:
+            # A stale body does not imply the local detail also needs a write.
+            write_health = reason == 'rejected' and (old['detail'] or '').startswith((
+                WATCHLIST_HEALTH_DETAILS['rejected+retries'],
+                'Re-match failed; retry pending', 'Incomplete ingest; retry pending',
+                'Dead-letter records:', 'Record retry succeeded',
+            ))
+        if write_health:
+            self._health('watchlist', state, detail, reason,
+                         new_episode=reload_followup and reason == 'retries')
+        if rewrite is not None:
+            row, body = rewrite
+            rendered = health_body('watchlist', state, reason=reason)
+            body.pop('explicit', None)
+            for field in ('detail', 'reason', 'explicit'):
+                if field in rendered:
+                    body[field] = rendered[field]
+            self.db.execute('UPDATE outbox SET body_json=? WHERE id=?',
+                            (json.dumps(body), row['id']))
+
+    def _health(self, source, state, detail, reason=None, *, health_fields=None, new_episode=False):
+        if isinstance(detail, CycleFailure):
+            error, detail = detail.error, detail.detail
+        else:
+            error = (redact_tokens(type(detail).__name__, self.config.ntfy_token, self.config.github_token, self.config.deadman_url, self.config.webhook_url, self.config.webhook_secret)
+                     if isinstance(detail, Exception) else None)
+            detail = safe_message(detail if error else RuntimeError(detail), self.config.ntfy_token, self.config.github_token, self.config.deadman_url, self.config.webhook_url, self.config.webhook_secret)
+            if error:
+                detail = (error + ': ' + detail)[:300]
         old = self.db.execute('SELECT * FROM health WHERE source=?', (source,)).fetchone()
-        if old and old['state'] == state:
+        changed = old is None or old['state'] != state
+        since = self._now().isoformat() if changed else old['since']
+        episode_key = HEALTH_EPISODE if source == GAP_SOURCE else f'health_episode:{source}'
+        if not changed:
             self.db.execute('UPDATE health SET detail=? WHERE source=?', (detail, source))
-            return
-        self.db.execute('INSERT OR REPLACE INTO health VALUES (?,?,?,?)',
-                        (source, state, self._now().isoformat(), detail))
+            if not new_episode:
+                return
+        else:
+            self.db.execute('INSERT OR REPLACE INTO health VALUES (?,?,?,?)',
+                            (source, state, since, detail))
         if old is None and state == 'healthy':
             return
-        episode_key = HEALTH_EPISODE if source == GAP_SOURCE else f'health_episode:{source}'
         episode = int(self.store.get_meta(episode_key) or '0') + 1
         self.store.set_meta(episode_key, episode)
+        notice_since = self._now().isoformat() if changed else since
         self._event('', source, state, episode, health_body(
-            source, state, error, reason, self._now().isoformat(), **(health_fields or {})), True)
-        self.report.health_changes.append((source, state))
+            source, state, error, reason, notice_since, **(health_fields or {})), True)
+        if changed:
+            self.report.health_changes.append((source, state))
 
     def _ingest(self, ingest):
         source = ingest.source
@@ -951,9 +1074,18 @@ class Engine:
             if watch_id and watch_id not in active_ids:
                 self.store.delete_owned(row)
 
-    def reload_watches(self, watches: tuple[Watch, ...], *, force_all=False, previous_ids=None) -> None:
+    def reload_watches(self, watches: tuple[Watch, ...], *, force_all=False, previous_ids=None,
+                       _validated_stamp=None) -> None:
+        nested = self._reload_report is not None
+        if not nested:
+            self._require_reload_owner(self.db)
         validate_watch_transition(self.store, watches, previous=self.watches)
         old_watches = self.watches
+        try:
+            old_identities = self._watch_identities
+        except AttributeError:  # Nested startup may not have built a cache yet.
+            old_identities = None
+        old_identity_version = self._identity_version
         previous = {watch.id: watch for watch in self.watches}
         # An older database may retain only the owners, not watch definitions.
         previous_ids = set(previous) if previous_ids is None else previous_ids
@@ -964,13 +1096,19 @@ class Engine:
             # Preserve existing reload behavior for CVE configuration and labels.
             return (watch.name, watch.match, watch.product_only, watch.version, watch.scheme,
                     watch.eol, watch.github, watch.platform, watch.osv, watch.package)
-        self.watches = watches
-        self._cache_watch_identities()
-        last_report = self.report
-        self.report = self._pending_report
-        completed = False
         try:
-            with self.store.transaction():
+            self.watches = watches
+            self._cache_watch_identities()
+            with self._reload_transaction():
+                reload_followup = False
+                if (_validated_stamp is not None
+                        and _validated_stamp == document_stamp(self.config.watchlist_path)
+                        and self.store.get_meta('watchlist_rejected') is not None):
+                    if not nested and watches != old_watches and not self._watchlist_work():
+                        row, body = self._watchlist_episode('unhealthy')
+                        reload_followup = (row is not None and row['sent_at'] is not None
+                                           and health_reason('watchlist', body) == 'rejected')
+                    self._clear_watchlist_rejection()
                 changed = tuple(watch for watch in watches if force_all or alias_changed
                                 or matching_fields(previous.get(watch.id)) != matching_fields(watch))
                 # Re-matching is transactional; only run_cycle releases queued work.
@@ -993,28 +1131,27 @@ class Engine:
                         lambda record=record, record_id=record_id: self._rematch_record(
                             record, record_id, watches=changed, revision_corrections=force_all),
                         key=record_id)
-                pending = self.db.execute("SELECT 1 FROM retry_queue WHERE source='watchlist' UNION ALL SELECT 1 FROM dead_letters WHERE source='watchlist' LIMIT 1").fetchone()
-                self._health('watchlist', 'unhealthy' if pending else 'healthy',
-                             'Re-match failed; retry pending' if pending else 'Watchlist re-match complete',
-                             'incomplete' if pending else 'recovered')
+                self._watchlist_health(healthy_detail='Watchlist re-match complete', record_healthy=True,
+                                       reload_followup=reload_followup)
                 active_ids = {watch.id for watch in watches}
                 self._remove_watches(previous_ids - active_ids, active_ids)
                 self.db.execute('UPDATE outbox SET dirty=1 WHERE sent_at IS NULL')
                 self._save_watches()
-            completed = True
-        finally:
-            # Restore only in-memory state while every failure propagates unchanged.
-            # The report is restored even if rebuilding the identity cache fails.
-            try:
-                if not completed:
-                    self.watches = old_watches
-                    self._cache_watch_identities()
-            finally:
-                self.report = last_report
+        except BaseException:
+            # Keep the previous alias version so the next reload still rematches.
+            self.watches = old_watches
+            self._identity_version = old_identity_version
+            if old_identities is not None:
+                self._watch_identities = old_identities
+            else:
+                try:
+                    del self._watch_identities
+                except AttributeError:
+                    pass
+            raise
 
     def _finish_health(self):
         verdicts = dict(self._health_verdicts)
-        from cornicen.health import coverage_problem
         sources = dict.fromkeys(row['source'] for row in self.db.execute('SELECT * FROM cursors'))
         sources.update(dict.fromkeys(('cvelist', 'kev', 'epss')))
         for source in sources:
@@ -1045,10 +1182,17 @@ class Engine:
         for source, records in dead.items():
             verdicts[source] = ('unhealthy', 'Dead-letter records: ' + ', '.join(records) + '; failed after 5 attempts', 'incomplete')
         for source, (state, detail, reason) in verdicts.items():
+            if source == 'watchlist':
+                retry_detail = (detail if detail.startswith('Incomplete ingest; retry pending')
+                                else 'Incomplete ingest; retry pending')
+                self._watchlist_health(healthy_detail='Record retry succeeded',
+                                       retry_detail=retry_detail, record_healthy=True)
+                continue
             last_error = self.store.get_meta('last_error:' + source)
             if last_error and state == 'unhealthy':
                 detail += '; last error: ' + validate.error_detail(last_error)
             self._health(source, state, detail, reason)
+        return 'watchlist' in verdicts
 
     def _drop_activation(self, watch_id, record_id):
         row = self.db.execute('SELECT * FROM outbox WHERE pair_key=? AND sent_at IS NULL',
@@ -1077,7 +1221,7 @@ class Engine:
             reasons = json.loads(row['reasons_json'])
             state = 'healthy' if reasons == ['healthy'] else 'unhealthy'
             body = health_body(component, state, body.get('error'),
-                               body.get('reason'), body.get('since') or row['due_at'],
+                               health_reason(component, body), body.get('since') or row['due_at'],
                                days_open=body.get(DAYS_OPEN), oldest_open=body.get(OLDEST_OPEN))
             advice.apply(body, reasons)
             if not persist:
@@ -1263,7 +1407,7 @@ class Engine:
                 self._ingest(ingest)
         self._retry_records()
         with self.store.transaction():
-            self._finish_health()
+            watchlist_written = self._finish_health()
             self.store.prune_records(self._now(), self.config.retention_days,
                                      keep=self.acceptance_holds)
             if not self.store.get_meta('baseline_complete') and all(
@@ -1273,6 +1417,10 @@ class Engine:
                 exploited = self.db.execute("SELECT count(*) FROM pairs WHERE baseline=1 AND exploited=1 AND state!='not_affected'").fetchone()[0]
                 self._event('', 'baseline', 'baseline', 1,
                             {'record_id': 'baseline', 'detail': f'baseline: {count} historical matches, {exploited} exploited — run `cornicen report`'}, True)
+            if not watchlist_written:
+                # An earlier retry may have committed before a failed finalizer.
+                self._watchlist_health(healthy_detail='No watch-list work pending',
+                                       retry_detail='Incomplete ingest; retry pending', reconcile=True)
         with self.store.transaction():
             self._acceptance_lapses()
         if after_ingest is not None:

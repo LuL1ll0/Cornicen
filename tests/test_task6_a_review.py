@@ -214,6 +214,7 @@ class ExplainReviewTests(unittest.TestCase):
             }]}},
         }
         self.cna_output = (
+            'applied configuration unknown\n'
             f'Current-file evaluation: other {self.cna_cve}; version=7.9.0-99999; '
             f'scheme=opaque; alias_map_version={self.aliases.version}\n'
             'Stored pair state: none\n'
@@ -269,6 +270,7 @@ class ExplainReviewTests(unittest.TestCase):
         self.assertEqual(AdapterStore(store, directory).process(
             source='synology', resources=[fixture.resource(member)], tick=fixture.TICK), 'COMPLETE')
         section = (
+            'applied configuration unknown\n'
             'Synology advisory (no version data)\n'
             '  ID: Synology_SA_99_01\n'
             '  Title: CVE-2099-81001\n'

@@ -144,7 +144,7 @@ class PublicTextTests(unittest.TestCase):
                       'complete', 'fetch', 'pending'):
             self.assertEqual(public_text(token, (watch,)), '[redacted]', token)
         numeric = replace(watch, id='403', version='2026-11-05')
-        self.assertEqual(public_text('403 2026-11-05', (numeric,)), '403 2026-11-05')
+        self.assertEqual(public_text('403 2026-11-05', (numeric,)), '[redacted]')
 
     def test_marker_is_stable_and_collapses(self):
         inventory = (replace(INVENTORY[0], name='redacted', id='redacted'),)
@@ -177,11 +177,11 @@ class LogBoundaryTests(unittest.TestCase):
 
     def heartbeat(self, text):
         with self.store.transaction():
-            self.engine._health('watchlist', 'unhealthy', text)
-        stored = self.engine.db.execute("SELECT detail FROM health WHERE source='watchlist'").fetchone()[0]
+            self.engine._health('records', 'unhealthy', text)
+        stored = self.engine.db.execute("SELECT detail FROM health WHERE source='records'").fetchone()[0]
         self.scheduler.tick()
-        self.assertEqual(self.engine.db.execute("SELECT detail FROM health WHERE source='watchlist'").fetchone()[0], stored)
-        return json.loads(self.lines[-1])['health_details']['watchlist']
+        self.assertEqual(self.engine.db.execute("SELECT detail FROM health WHERE source='records'").fetchone()[0], stored)
+        return json.loads(self.lines[-1])['health_details']['records']
 
     def startup(self, error, command='run'):
         output = io.StringIO()

@@ -1,8 +1,11 @@
 # script-purpose: Deliver due notifications with bounded exponential retries.
 # script-class: pipeline-tool
 # script-trigger: Engine and outbox flushes.
-# script-tests: tests/test_stored_event_keys.py
-"""Durable delivery of due notifications with bounded exponential retries."""
+# script-tests: tests/test_stored_event_keys.py, tests/test_t3a_owners.py
+"""Read due outbox rows, send notifications and write acknowledgements or retry deadlines.
+
+Library API with no process exit codes.
+"""
 
 from datetime import timedelta
 from dataclasses import asdict

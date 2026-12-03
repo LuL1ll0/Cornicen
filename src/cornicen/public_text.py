@@ -99,13 +99,17 @@ def _allowed(token, inventory):
     if leading > 1 or trailing > 1:
         return False
     core = token.strip(PUNCTUATION)
-    if core.casefold() in _NON_DIAGNOSTIC_WORDS:
-        return False
-    if re.fullmatch(r'[0-9]+', core) or ISO.fullmatch(core):
+    folded = core.casefold()
+    digits = re.fullmatch(r'[0-9]+', core) is not None
+    if digits and len(core) <= 2:
         return True
-    return (core.isascii() and core.casefold() in (WORDS | BUILTIN_EXCEPTIONS)
-            and core.casefold() not in inventory
-            and not (len(core) >= 4 and any(core.casefold() in value for value in inventory)))
+    if not (digits or ISO.fullmatch(core)
+            or (core.isascii() and folded in (WORDS | BUILTIN_EXCEPTIONS))):
+        return False
+    if (folded in _NON_DIAGNOSTIC_WORDS or folded in inventory
+            or ((digits or len(core) >= 4) and any(folded in value for value in inventory))):
+        return False
+    return True
 
 
 def public_text(text, inventory=()) -> str:

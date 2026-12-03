@@ -78,9 +78,9 @@ class FixKTests(unittest.TestCase):
         detail = self.store.connection.execute(
             "SELECT detail FROM health WHERE source='cvelist'").fetchone()[0]
         for local in (detail, self.status()):
-            self.assertIn('/private/fixture/records.json', local)
-            self.assertIn('fixture remote execution', local)
-            self.assertIn('https://fixture.invalid/feed?token', local)
+            self.assertNotIn('/private/fixture/records.json', local)
+            self.assertNotIn('fixture remote execution', local)
+            self.assertNotIn('https://fixture.invalid/feed?token', local)
             self.assertIn('[redacted]', local)
             self.assertNotIn('fake-query-secret', local)
         self.assertEqual(json.loads(self.logs[0])['message'], '[redacted] CVE [redacted]')

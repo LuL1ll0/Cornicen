@@ -1,7 +1,7 @@
 """script-purpose: Freeze the generic diagnostic vocabulary from source literals.
 script-class: generator
 script-trigger: Manual regeneration and the vocabulary gate.
-script-tests: tools/test-gen-vocabulary.py
+script-tests: tools/test-gen-vocabulary.py, tools/test-t3a-owner-vocabulary.py
 
 Read Cornicen source and write vocabulary.py, or compare it with --check.
 Exit 0 on success, 1 for stale generated output, or 2 for invalid arguments.
@@ -26,6 +26,21 @@ FIXED_PROTOCOL_LITERALS = {
     'render.py': frozenset(('CISA required action: ', 'requiredAction',
                             'CISA forensic triage: ', 'forensicTriage')),
 }
+# Part A's structured status, reload and explain values have their own
+# provenance. They must not make arbitrary exception text more permissive.
+STRUCTURED_DIAGNOSTIC_LITERALS = {
+    'cli.py': frozenset(('matching configuration differs from what the daemon applied',)),
+    'engine.py': frozenset(('watchlist_rejected', 'retries', 'rejected+retries',
+                         'health_episode:watchlist', 'last_error:watchlist',
+                         'No watch-list work pending')),
+    'render.py': frozenset(('retries', 'rejected+retries', 'Watchlist work still pending',
+                            'Watchlist reload rejected and watchlist work still pending')),
+    'scheduler.py': frozenset(('watchlist_rejected', 'watch list apply failed (')),
+}
+STRUCTURED_DIAGNOSTIC_CLASSES = {
+    'diagnostics.py': frozenset(('CycleFailure',)),
+    'watchlist.py': frozenset(('_ValidatedDocument',)),
+}
 
 
 def generate(root=ROOT):
@@ -41,7 +56,9 @@ def generate(root=ROOT):
             'advice.py',
         }:
             continue
-        fixed_literals = FIXED_PROTOCOL_LITERALS.get(relative, ())
+        fixed_literals = (FIXED_PROTOCOL_LITERALS.get(relative, frozenset())
+                          | STRUCTURED_DIAGNOSTIC_LITERALS.get(relative, frozenset()))
+        fixed_classes = STRUCTURED_DIAGNOSTIC_CLASSES.get(relative, ())
         tree = ast.parse(path.read_text(encoding='utf-8'))
         docstrings = set()
         for node in ast.walk(tree):
@@ -50,7 +67,7 @@ def generate(root=ROOT):
                         and isinstance(node.body[0].value, ast.Constant)
                         and isinstance(node.body[0].value.value, str)):
                     docstrings.add(id(node.body[0].value))
-            if isinstance(node, ast.ClassDef):
+            if isinstance(node, ast.ClassDef) and node.name not in fixed_classes:
                 words.add(node.name.casefold())
         for node in ast.walk(tree):
             if not isinstance(node, ast.Constant) or not isinstance(node.value, str) or id(node) in docstrings:

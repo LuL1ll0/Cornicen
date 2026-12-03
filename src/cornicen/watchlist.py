@@ -1,7 +1,7 @@
 # script-purpose: Validate complete watch lists before replacing active watches.
 # script-class: pipeline-tool
 # script-trigger: Watch list loading and engine reloads.
-# script-tests: tests/test_task1_b1.py, tests/test_task3_a.py, tests/test_task4_a.py
+# script-tests: tests/test_task1_b1.py, tests/test_task3_a.py, tests/test_task4_a.py, tests/test_t3a_owners.py
 """Validate complete watch lists before callers replace their active list.
 
 Reads configuration or request inputs; returns validated values without persistent writes.
@@ -411,6 +411,28 @@ def load_document_text(text: str):
     if problems:
         raise _validation_error(problems, public_problems)
     return tuple(watches), tuple(accepts)
+
+
+def document_stamp(path: Path):
+    try:
+        stat = path.stat()
+        return stat.st_mtime_ns, stat.st_size, stat.st_ino
+    except OSError:
+        return None
+
+
+@dataclass(frozen=True)
+class _ValidatedDocument:
+    """In-memory handoff from the CLI's successful document load and bind."""
+
+    path: Path
+    stamp: tuple[int, int, int]
+    watches: tuple[Watch, ...]
+    accepts: tuple[Accept, ...]
+
+    def matches(self, path, watches, accepts):
+        return (self.stamp is not None and self.path == path and self.watches == watches
+                and self.accepts == accepts and self.stamp == document_stamp(path))
 
 
 def load_document(path: Path):

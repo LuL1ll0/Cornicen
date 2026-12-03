@@ -116,11 +116,11 @@ eol = false
                                f'watchlist_path = "{self.watch}"\n')
         code, text = self.invoke('status')
         self.assertEqual(code, 1)
-        self.assert_notice(text)
+        self.assertEqual(text, 'unhealthy: database unavailable\n')
         code, text = self.invoke('status', '--json')
         self.assertEqual(code, 1)
         result = json.loads(text)
-        self.assertEqual(result['eol_coverage_limited'], ['old-example'])
+        self.assertNotIn('eol_coverage_limited', result)
         self.assertFalse(result['available'])
         self.assertFalse(result['container_healthy'])
 
@@ -206,6 +206,9 @@ eol = false
                     self.assertEqual(code, 1)
                     error = ('unhealthy: database unavailable' if db == missing else
                              'command failed: DatabaseError: file is not a database')
+                    if args[0] != 'watch':
+                        self.assertEqual((text, errors), (error + '\n', ''))
+                        continue
                     filtered = 'current-example' in args
                     watch_id = 'candidate-example' if '--file' in args else 'old-example'
                     notice = '' if filtered else watch_id + ': ' + NOTICE + '\n'
@@ -241,4 +244,4 @@ eol = false
             with self.subTest(args=args):
                 code, text, errors = self.invoke_streams(*args)
                 self.assertEqual(code, 1)
-                self.assertEqual((text + errors).count(line), 1)
+                self.assertNotIn(line, text + errors)

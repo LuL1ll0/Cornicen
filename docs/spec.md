@@ -437,6 +437,7 @@ A successful unchanged CVE release listing clears fetch failure without advancin
 | EPSS | daily | score date older than 2 days |
 
 - A health transition (healthy → unhealthy and back) is a persisted event, sent as an **urgent** notification on the way down and a normal one on the way back up.
+- Watch-list health is unhealthy while the current file is rejected, or while watch-list record retries or dead letters remain. Its notice says which: the file was rejected, watch-list work is still pending, or both. A valid file that fails while being applied is reported under `engine`, and the earlier rejection stays until a later load succeeds.
 - Because a broken channel cannot deliver its own warning, health is also exposed as the **container health check** (unhealthy if any source is unhealthy, or any outbox item is still undelivered a configurable period after its due time; a quiet install with nothing to send stays healthy) and by `cornicen status`.
 
 ## 10. Runtime

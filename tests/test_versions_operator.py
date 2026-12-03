@@ -17,7 +17,6 @@ import unittest
 from unittest.mock import Mock, patch
 
 from cornicen import cli, scheduler, versionsfile
-from cornicen.identity import AliasMap
 from cornicen.model import FetchStatus, IngestResult, Origin
 from cornicen.store import Store
 from tests.replay.harness import FakeClock, RecordingNotifier
@@ -241,7 +240,7 @@ class VersionsOperatorTests(unittest.TestCase):
                 self.configure(enabled=False)
                 declared = self.invoke('status', '--json')
                 self.assertEqual(declared[0], 1)
-                self.assertEqual(json.loads(declared[1])['accepted'][0]['state'], 'active')
+                self.assertEqual(json.loads(declared[1])['accepted'], [])
                 self.configure()
                 self.overlay.write_text(installed(version='93.4.2'))
                 self.assertEqual(self.invoke('status', '--json'), declared)
@@ -271,17 +270,9 @@ class VersionsOperatorTests(unittest.TestCase):
         self.seed_open_report(broken_row=True, eol=True)
         args = ('report', '--format', 'jsonl', '--group', 'open')
         self.configure(enabled=False)
-        first_row = json.dumps({
-            'accepted': {'reason': 'Example decision', 'state': 'active', 'until': None,
-                         'version': '93.4.2'},
-            'alias_map_version': AliasMap.load().version, 'group': 'open', 'record_id': CVE,
-            'schema_version': 1, 'state': 'affected', 'watch_id': 'examplepkg',
-        }, sort_keys=True) + '\n'
         diagnostic = 'command failed: TypeError: Object of type [redacted] is not JSON [redacted]\n'
-        self.assertEqual(self.invoke(*args), (1, first_row + diagnostic,
-                         f'examplepkg: {cli.EOL_COVERAGE_NOTICE}\n'))
-        self.assertEqual(self.invoke_with_closed_stderr(*args),
-                         (1, 'command failed: BrokenPipeError: [redacted] 32] [redacted]\n'))
+        self.assertEqual(self.invoke(*args), (1, diagnostic, ''))
+        self.assertEqual(self.invoke_with_closed_stderr(*args), (1, diagnostic))
         self.configure()
         class_only = 'command failed: TypeError\n'
         self.assertEqual(self.invoke(*args), (1, class_only, ''))
@@ -419,10 +410,7 @@ class VersionsOperatorTests(unittest.TestCase):
         args = ('report', '--format', 'jsonl')
         self.configure(enabled=False)
         declared = self.invoke(*args)
-        self.assertEqual(declared[0], 1)
-        row, failure = declared[1].splitlines()
-        self.assertEqual(json.loads(row)['accepted']['state'], 'active')
-        self.assertIn('dead_letters', failure)
+        self.assertEqual(declared, (1, 'command failed: OperationalError: no [redacted] table: dead_letters\n', ''))
         expected = (1, 'command failed: OperationalError\n', declared[2])
         self.configure()
         self.assertEqual(self.invoke(*args), expected)
@@ -460,7 +448,7 @@ class VersionsOperatorTests(unittest.TestCase):
 
                 self.configure(enabled=False)
                 self.assertEqual(self.invoke('run'),
-                                 (1, f'command failed: IntegrityError: {declared} {effective}\n', ''))
+                                 (1, f'command failed: IntegrityError: [redacted] {effective}\n', ''))
                 self.configure()
                 result = self.invoke('run')
                 self.assertEqual(result, (1, 'command failed: IntegrityError\n', ''))

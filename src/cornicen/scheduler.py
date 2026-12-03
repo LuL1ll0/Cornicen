@@ -1,3 +1,7 @@
+# script-purpose: Schedule Cornicen feeds, reload watches, and emit heartbeats.
+# script-class: pipeline-tool
+# script-trigger: Cornicen daemon ticks.
+# script-tests: tests/test_t3a_reload.py, tests/test_t3a_owners.py
 """Read source and inventory state, write cycle state, and emit minute heartbeats.
 
 Library API; run returns 0 on orderly shutdown and reports cycle failures.
@@ -14,6 +18,7 @@ from urllib.parse import urlsplit, unquote, quote, quote_plus, parse_qsl
 
 from cornicen import acceptance
 from cornicen.deadman import ping
+from cornicen.diagnostics import CycleFailure
 from cornicen.counts import REPORT_KEYS, report_counts
 from cornicen.github import github_status
 from cornicen.health import assess, active_sources
@@ -21,7 +26,7 @@ from cornicen.public_text import prepare_inventory, public_text, public_token
 from cornicen.sources.cvelist_gap import ADAPTER, SOURCE as GAP_SOURCE, GapAudit
 from cornicen.store import TransactionAborted
 from cornicen.versionsfile import ParsedVersions, UNCONFIRMED, bind_versions, unconfirmed
-from cornicen.watchlist import load_document, validate_watch_transition, WatchlistError
+from cornicen.watchlist import document_stamp, load_document, validate_watch_transition, WatchlistError
 
 
 ACCEPTANCE_RETRY = timedelta(hours=1)
@@ -125,7 +130,9 @@ class Scheduler:
         if delay is not None:
             self.next_poll['epss'] = self.monotonic() + delay
         self.watch_stamp = self._stamp()
+        self._watch_verdict_pending = False
         self.component = 'scheduler'
+        self._watch_apply_failed = False
         self.acceptance_started = False
         self.acceptance_stamp = None
         self.deadman_last_attempt = None
@@ -148,15 +155,14 @@ class Scheduler:
         return None
 
     def _stamp(self):
-        try:
-            stat = self.engine.config.watchlist_path.stat()
-            return stat.st_mtime_ns, stat.st_size, stat.st_ino
-        except OSError:
-            return None
+        return document_stamp(self.engine.config.watchlist_path)
 
     def _reload(self):
+        engine = self.engine
+        engine._require_reload_owner(engine.db)
         stamp = self._stamp()
-        if stamp == self.watch_stamp:
+        rejected = engine.store.get_meta('watchlist_rejected')
+        if stamp == self.watch_stamp and rejected is None and not self._watch_verdict_pending:
             return
         try:
             watches, accepts = load_document(self.engine.config.watchlist_path)
@@ -168,24 +174,30 @@ class Scheduler:
                 watches = bind_versions(self.versions, watches).effective
         except WatchlistError:
             # Never persist parser errors: they may include private inventory.
-            with self.engine.store.transaction():
-                self.engine._health('watchlist', 'unhealthy', 'Watchlist reload rejected')
+            with engine._reload_transaction():
+                engine.store.set_meta('watchlist_rejected', json.dumps(stamp))
+                engine._watchlist_health()
         else:
-            engine = self.engine
-            if watches == engine.watches and engine._identity_version == (engine.aliases, engine.aliases.version):
-                engine.accepts = accepts
-                with engine.store.transaction():
-                    engine.db.execute('UPDATE outbox SET dirty=1 WHERE sent_at IS NULL')
-                    rejected = engine.db.execute("SELECT detail FROM health WHERE source='watchlist' AND state='unhealthy'").fetchone()
-                    pending = engine.db.execute("SELECT 1 FROM retry_queue WHERE source='watchlist' UNION ALL SELECT 1 FROM dead_letters WHERE source='watchlist'").fetchone()
-                    if rejected and rejected[0] == 'Watchlist reload rejected' and not pending:
-                        engine._health('watchlist', 'healthy', 'Watchlist reload validation succeeded')
-            else:
-                engine.reload_watches(watches)
-                engine.accepts = accepts
+            self._watch_verdict_pending = True
+            try:
+                if watches == engine.watches and engine._identity_version == (engine.aliases, engine.aliases.version):
+                    with engine._reload_transaction():
+                        if rejected is not None and stamp is not None and self._stamp() == stamp:
+                            engine._clear_watchlist_rejection()
+                        engine.db.execute('UPDATE outbox SET dirty=1 WHERE sent_at IS NULL')
+                        engine._watchlist_health()
+                elif rejected is not None:
+                    engine.reload_watches(watches, _validated_stamp=stamp)
+                else:
+                    engine.reload_watches(watches)
+            except Exception:
+                self._watch_apply_failed = True
+                raise
+            engine.accepts = accepts
             if self.versions is not None:
                 self.declared_watches = declared
             self.watch_stamp = stamp
+        self._watch_verdict_pending = False
 
     def _acceptance_stamps(self):
         stamps = []
@@ -367,6 +379,7 @@ class Scheduler:
 
     def tick(self):
         self.component = 'scheduler'
+        self._watch_apply_failed = False
         if self.engine.config.deadman_url is not None:
             self._collect_deadman()
         now = self.clock()
@@ -490,16 +503,25 @@ class Scheduler:
 
     def _failed_cycle(self, error):
         inventory = self._log_inventory()
-        message = public_text(safe_message(error, self.engine.config.ntfy_token, self.engine.config.github_token, self.engine.config.deadman_url, self.engine.config.webhook_url, self.engine.config.webhook_secret),
-                              inventory)
-        entry = {'time': self.clock().isoformat(), 'component': self.component,
-                 'error': public_token(redact_tokens(type(error).__name__, self.engine.config.ntfy_token, self.engine.config.github_token, self.engine.config.deadman_url, self.engine.config.webhook_url, self.engine.config.webhook_secret), inventory) or 'Exception', 'message': message}
+        config = self.engine.config
+        tokens = (config.ntfy_token, config.github_token, config.deadman_url,
+                  config.webhook_url, config.webhook_secret)
+        error_name = public_token(redact_tokens(type(error).__name__, *tokens), inventory) or 'Exception'
+        component = 'engine' if self.component == 'watchlist' else self.component
+        if self._watch_apply_failed:
+            message = detail = f'watch list apply failed ({error_name})'
+            self._watch_apply_failed = False
+        else:
+            message = public_text(safe_message(error, *tokens), inventory)
+            detail = f'{error_name}: {message}'[:300]
+        entry = {'time': self.clock().isoformat(), 'component': component,
+                 'error': error_name, 'message': message}
         try:
             # Defensively discard open work before recording cycle health.
             # Health and its outbox entry must commit independently of that work.
             self.engine.store.connection.rollback()
             with self.engine.store.transaction():
-                self.engine._health(self.component, 'unhealthy', error)
+                self.engine._health(component, 'unhealthy', CycleFailure(error_name, detail))
             self.engine._flush()
         except Exception as health_error:
             # A database/delivery outage must not defeat the cycle boundary.
