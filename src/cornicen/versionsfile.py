@@ -41,11 +41,16 @@ REPORT_CURSORS_PROBE = 'SELECT 1 FROM cursors LIMIT 0'
 _REPORT_CURSORS_MISSING = FixedDiagnostic('no such table: cursors')
 
 
+def missing_cursors(error):
+    # SQLite does not give missing relations a distinct extended result code.
+    return isinstance(error, sqlite3.OperationalError) and error.args == (_REPORT_CURSORS_MISSING,)
+
+
 def probe_report_cursors(connection):
     try:
         connection.execute(REPORT_CURSORS_PROBE)
     except sqlite3.OperationalError as error:
-        if error.args != (_REPORT_CURSORS_MISSING,):
+        if not missing_cursors(error):
             raise
         raise sqlite3.OperationalError(_REPORT_CURSORS_MISSING) from None
 
@@ -55,18 +60,25 @@ class ReportOutput:
 
     def __init__(self):
         self._operations = []
+        self._writes = []
 
     def defer(self, operation):
         self._operations.append(operation)
 
     def stream(self, target):
         def write(text):
+            self._writes.append((target, text))
             self.defer(lambda: target.write(text))
             return len(text)
 
         return SimpleNamespace(write=write)
 
     def flush(self):
+        # Validate both streams before writing either or marking a notice sent.
+        for target, text in self._writes:
+            encoding = getattr(target, 'encoding', None)
+            if encoding is not None:
+                text.encode(encoding, getattr(target, 'errors', None) or 'strict')
         for operation in self._operations:
             operation()
 

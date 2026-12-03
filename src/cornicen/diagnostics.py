@@ -1,5 +1,6 @@
 """Fixed role and position diagnostics for private input files."""
 
+from dataclasses import dataclass
 import re
 
 
@@ -9,6 +10,14 @@ _LEGACY_PUBLIC_WORDS = "Cannot did mean read unnamed you"
 
 class FixedDiagnostic(str):
     """Only fixed source words and integer positions, never input-derived text."""
+
+
+@dataclass(frozen=True)
+class CycleFailure:
+    """Exception class and detail already prepared for public output."""
+
+    error: str
+    detail: str
 
 
 def file_error(role, error):

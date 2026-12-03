@@ -33,8 +33,11 @@ class ReloadRestoreTests(unittest.TestCase):
 
         with patch.object(self.engine, '_cache_watch_identities', side_effect=cache), \
                 patch.object(self.engine, '_save_watches', side_effect=sqlite3.OperationalError('invented reload failure')):
-            with self.assertRaises(MemoryError):
+            # Rollback restores the saved cache without rebuilding it, so the
+            # original failure propagates and no second cache build is attempted.
+            with self.assertRaises(sqlite3.OperationalError):
                 self.engine.reload_watches((replace(self.watches[0], version='9.8.8'),))
+        self.assertEqual(calls, 1)
         self.assertIs(self.engine.report, previous)
         self.assertEqual(self.engine.watches, self.watches)
         self.assertFalse(self.store.connection.in_transaction)

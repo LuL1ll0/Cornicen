@@ -166,9 +166,10 @@ class EngineFixTests(unittest.TestCase):
 
     def test_w1_4_startup_clears_reload_rejection(self):
         self.start()
+        self.engine.run_cycle([])
         with self.store.transaction():
             self.engine._health('watchlist', 'unhealthy', 'Watchlist reload rejected')
-        self.engine.run_cycle([])
+        self.engine._flush()
         self.notifier.delivered.clear()
         self.engine = Engine(self.store, self.watches, AliasMap.load(False), self.config,
                              self.clock, self.notifier)
@@ -250,6 +251,7 @@ class AdditionalFixTests(unittest.TestCase):
         self.start()
         with self.store.transaction():
             self.engine._health('watchlist', 'unhealthy', 'Re-match failed; retry pending')
+            self.engine._retry('watchlist', self.record['cveMetadata']['cveId'], 'Invented rematch failure')
         self.engine = Engine(self.store, self.watches, AliasMap.load(False), self.config,
                              self.clock, self.notifier)
         self.assertEqual(assess('watchlist', self.store, self.clock(), self.config)[0], 'unhealthy')

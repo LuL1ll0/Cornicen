@@ -10,6 +10,14 @@ Run with PYTHONPATH=src:. python3 tools/test-gen-vocabulary.py.
 
 import unittest
 
+from gen_vocabulary import ROOT, generate
+
+
+class GenerationTests(unittest.TestCase):
+    def test_generated_vocabulary_matches_checked_in_bytes(self):
+        target = ROOT / 'src/cornicen/vocabulary.py'
+        self.assertEqual(generate().encode('utf-8'), target.read_bytes())
+
 
 if __name__ == '__main__':
     names = [
@@ -17,4 +25,5 @@ if __name__ == '__main__':
         'tests.test_cvelist_gap.GapTests.test_t18_privacy_never_uses_free_text_detail',
     ]
     suite = unittest.defaultTestLoader.loadTestsFromNames(names)
+    suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(GenerationTests))
     raise SystemExit(not unittest.TextTestRunner().run(suite).wasSuccessful())

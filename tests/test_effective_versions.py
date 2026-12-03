@@ -388,7 +388,7 @@ class EffectiveVersionsTests(unittest.TestCase):
             scheduler.tick()
             self.assertEqual(rows(engine, 'SELECT * FROM retry_queue'), [])
             self.assertEqual(rows(engine, "SELECT type FROM events WHERE record_id='watchlist' ORDER BY rowid"),
-                             [('unhealthy',), ('healthy',)])
+                             [('unhealthy',)])
             self.assert_state(engine, ('affected', 1, 0), ['new match'], ['new match'])
 
         with patch.object(versionsfile, 'read_versions', side_effect=AssertionError) as read:

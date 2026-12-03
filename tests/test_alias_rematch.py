@@ -444,7 +444,9 @@ class AliasRematchTests(unittest.TestCase):
         startup_health = self.store.connection.execute(
             "SELECT state,detail FROM health WHERE source='watchlist'").fetchone()
         self.assertEqual(startup_health['state'], 'unhealthy')
-        self.assertEqual(startup_health['detail'], 'Re-match failed; retry pending')
+        self.assertEqual(startup_health['detail'],
+                         f'Dead-letter records: {CVE}; failed after 5 attempts; '
+                         'last error: ValueError: still failing')
         self.assertFalse(health.container_healthy(self.store, self.now, self.config))
         self.assertEqual(self.store.connection.execute(
             'SELECT count(*) FROM outbox WHERE sent_at IS NULL').fetchone()[0], 0)

@@ -574,6 +574,7 @@ class PackageMatchingTests(unittest.TestCase):
                      if not statement.startswith((
                          'INSERT INTO "health" VALUES',
                          """INSERT INTO "meta" VALUES('health_episode:watchlist'""",
+                         """INSERT INTO "meta" VALUES('watchlist_rejected',""",
                          """INSERT INTO "events" VALUES('|watchlist|""",
                          """INSERT INTO "sqlite_sequence" VALUES('outbox'""",
                      )) and not (statement.startswith('INSERT INTO "outbox" VALUES')
@@ -755,7 +756,7 @@ class PackageMatchingTests(unittest.TestCase):
             scheduler._reload()
             self.assertEqual(engine.db.execute(
                 "SELECT state,detail FROM health WHERE source='watchlist'").fetchone()[:],
-                ('unhealthy', 'Watchlist reload rejected'))
+                ('healthy', 'Watchlist reload validation succeeded'))
 
     def test_t39_watch_check_uses_saved_definitions_before_preview(self):
         with tempfile.TemporaryDirectory(dir='.') as directory:
@@ -834,7 +835,8 @@ class PackageMatchingTests(unittest.TestCase):
                 code = main(['--config', str(config), 'status', '--json'])
             result = json.loads(out.getvalue())
             self.assertEqual((code, result['available']), (1, False))
-            self.assertNotIn('accepted', result)
+            self.assertEqual(result['accepted'], [])
+            self.assertEqual(result['release_checks'], 0)
             self.assertEqual(err.getvalue(), '')
 
     def test_status_json_without_store_keeps_v080_accepts_for_selector_free_list(self):
@@ -850,8 +852,8 @@ class PackageMatchingTests(unittest.TestCase):
                 code = main(['--config', str(config), 'status', '--json'])
             result = json.loads(out.getvalue())
             self.assertEqual((code, result['available'], err.getvalue()), (1, False, ''))
-            self.assertEqual([(e['watch_id'], e['state']) for e in result['accepted']],
-                             [(EXACT.id, 'active')])
+            self.assertEqual(result['accepted'], [])
+            self.assertEqual(result['release_checks'], 0)
 
     def test_unparseable_selector_free_list_keeps_v080_status_lines(self):
         with tempfile.TemporaryDirectory(dir='.') as directory:

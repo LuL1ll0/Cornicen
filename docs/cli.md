@@ -60,8 +60,10 @@ order, and EOL remains the leading warning. Urgency and digest ordering do not c
 
 - `explain CVE_ID --watch WATCH_ID` shows the current watch version/scheme,
   applicability, exploitation, evidence, confidence and alias-map version.
-  Stored pair state is labeled separately because an edited watch file may
-  differ from the scheduler's last applied state. Identity misses exit 0;
+  If the current watch definitions or alias rules differ from what the daemon
+  applied, it says so and labels the stored pair as applied state. If the
+  database lacks either fingerprint, it prints `applied configuration unknown`.
+  Identity misses exit 0;
   unknown watches and unavailable retained records exit 1. Missing data is
   unknown, never a safe result.
 - `outbox list [--failed]` prints pending rows as JSON lines followed by
@@ -81,7 +83,10 @@ order, and EOL remains the leading warning. Urgency and digest ordering do not c
   monitoring. Since 0.2.0 it also has `adapters`: one object per vendor
   adapter with its `setting`, `gate`, `gate_name` and `effective` state (all adapters stay
   disabled until their gate is met). EOL coverage metadata is described below. Health assessments and
-  exit codes do not change.
+  exit codes do not change. In both status formats, watch-list health stays
+  unhealthy until a rejected file is successfully applied and pending retries
+  are resolved. A watch-list record that reaches five failed attempts is
+  listed in the local health detail with its last error.
 - `watch check [--file PATH] [--strict]` validates the candidate file only for
   this invocation. It works without a database. Explicit `--file` or `--strict`
   preflight prints detailed local validation errors; plain `watch check` keeps
@@ -99,6 +104,10 @@ with that array. A report with no rows emits no JSONL unless it has that object.
 Report freshness covers every matched watch, even with `--watch`.
 An invalid versions file or one that no longer fits the watch list uses the
 unreadable-watch-list path. Status and report omit acceptance data and freshness.
+If a database open or read fails, status and report discard partial output,
+including watch IDs, acceptance details, and freshness. With `versions_path`
+set, database exceptions are reported by class only. An unavailable JSON
+status result uses empty acceptance and release-check defaults.
 
 `status`, text `report`, and `watch check` print this line for each `eol = true`
 watch, prefixed with its watch ID:
@@ -198,7 +207,9 @@ confirmation from the startup file is older than `versions_stale_days`.
 times; withheld text appears as `[redacted]`. Keys that fail the same boundary
 are dropped. The always-present integer `health_details_withheld` counts dropped
 keys (normally 0). Loaded watch inventory is also withheld, including vocabulary
-fragments of at least four characters. Record IDs after `Dead-letter records:`,
+fragments of at least four characters. Integers of three or more digits and ISO
+dates and times are withheld when they equal or contain a loaded watch value;
+one- and two-digit integers always pass. Record IDs after `Dead-letter records:`,
 `Missing stored record:` and `Declared record missing or invalid:` are withheld
 through the end of the text. Punctuation-only tokens and leading or trailing
 punctuation runs peeled from a core are kept only when exactly one character

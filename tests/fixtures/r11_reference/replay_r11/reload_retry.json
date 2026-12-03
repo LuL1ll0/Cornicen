@@ -1708,8 +1708,8 @@
         {
           "attempts": 0,
           "body_json": {
-            "detail": "watch list reload rejected",
-            "reason": "incomplete",
+            "detail": "Watchlist work still pending",
+            "reason": "retries",
             "record_id": "watchlist",
             "since": "2026-11-03T09:01Z",
             "state": "unhealthy"
@@ -2045,8 +2045,8 @@
         {
           "attempts": 0,
           "body_json": {
-            "detail": "watch list reload rejected",
-            "reason": "incomplete",
+            "detail": "Watchlist work still pending",
+            "reason": "retries",
             "record_id": "watchlist",
             "since": "2026-11-03T09:01Z",
             "state": "unhealthy"
@@ -2399,8 +2399,8 @@
         },
         {
           "body": {
-            "detail": "watch list reload rejected",
-            "reason": "incomplete",
+            "detail": "Watchlist work still pending",
+            "reason": "retries",
             "record_id": "watchlist",
             "since": "2026-11-03T09:01Z",
             "state": "unhealthy"
@@ -2411,7 +2411,7 @@
           "record_id": "watchlist",
           "rendered": [
             "Cornicen: watchlist unhealthy",
-            "watchlist: unhealthy \u2014 incomplete since 2026-11-03T09:01Z",
+            "Watchlist work still pending",
             5,
             [
               "information_source"
@@ -2631,8 +2631,8 @@
         {
           "notification": {
             "body": {
-              "detail": "watch list reload rejected",
-              "reason": "incomplete",
+              "detail": "Watchlist work still pending",
+              "reason": "retries",
               "record_id": "watchlist",
               "since": "2026-11-03T09:01Z",
               "state": "unhealthy"
@@ -2646,7 +2646,7 @@
           },
           "rendered": [
             "Cornicen: watchlist unhealthy",
-            "watchlist: unhealthy \u2014 incomplete since 2026-11-03T09:01Z",
+            "Watchlist work still pending",
             5,
             [
               "information_source"
@@ -2930,8 +2930,8 @@
         },
         {
           "body": {
-            "detail": "watch list reload rejected",
-            "reason": "incomplete",
+            "detail": "Watchlist work still pending",
+            "reason": "retries",
             "record_id": "watchlist",
             "since": "2026-11-03T09:01Z",
             "state": "unhealthy"
@@ -2942,7 +2942,7 @@
           "record_id": "watchlist",
           "rendered": [
             "Cornicen: watchlist unhealthy",
-            "watchlist: unhealthy \u2014 incomplete since 2026-11-03T09:01Z",
+            "Watchlist work still pending",
             5,
             [
               "information_source"
@@ -3188,8 +3188,8 @@
         {
           "notification": {
             "body": {
-              "detail": "watch list reload rejected",
-              "reason": "incomplete",
+              "detail": "Watchlist work still pending",
+              "reason": "retries",
               "record_id": "watchlist",
               "since": "2026-11-03T09:01Z",
               "state": "unhealthy"
@@ -3203,7 +3203,7 @@
           },
           "rendered": [
             "Cornicen: watchlist unhealthy",
-            "watchlist: unhealthy \u2014 incomplete since 2026-11-03T09:01Z",
+            "Watchlist work still pending",
             5,
             [
               "information_source"

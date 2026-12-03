@@ -19,6 +19,13 @@ from cornicen.sources.cvelist_gap import health_detail, iso_day
 _EOL = 'unsupported by the vendor — fixes unlikely; isolate or replace'
 _TRIAGE_LABEL = 'CISA forensic triage: '
 _TRIAGE_VALUES = ('Yes', 'No')
+_KEV_DATE = re.compile(r'[0-9]{4}-[0-9]{2}-[0-9]{2}')
+
+WATCHLIST_HEALTH_DETAILS = {
+    'rejected': 'Watchlist reload rejected',
+    'retries': 'Watchlist work still pending',
+    'rejected+retries': 'Watchlist reload rejected and watchlist work still pending',
+}
 
 _HEALTH_MESSAGES = {
     'acceptance': 'acceptance self-test failed',
@@ -38,6 +45,13 @@ _HEALTH_REASONS = frozenset(('failed', 'incomplete', 'stale', 'future-dated',
                              'rejected', 'missing', 'recovered'))
 
 
+def health_reason(component, body):
+    reason = body.get('reason')
+    if component == 'watchlist' and reason == 'rejected' and body.get('explicit') is not True:
+        return None  # Legacy notices used "rejected" even without a verdict.
+    return reason
+
+
 def health_body(component, state, error=None, reason=None, since=None, *, days_open=None, oldest_open=None):
     """Allow only operational metadata across the notifier boundary."""
     if not valid_health_component(component):
@@ -46,9 +60,14 @@ def health_body(component, state, error=None, reason=None, since=None, *, days_o
     body = {'record_id': component, 'state': state,
             'detail': 'component recovered' if state == 'healthy' else
                       _HEALTH_MESSAGES.get(component, 'component health failed')}
-    reason = ('recovered' if state == 'healthy' else
-              reason if isinstance(reason, str) and reason in _HEALTH_REASONS - {'recovered'} else
-              {'watchlist': 'rejected', 'records': 'missing'}.get(component, 'failed'))
+    if state == 'healthy':
+        reason = 'recovered'
+    elif component == 'watchlist' and isinstance(reason, str) and reason in WATCHLIST_HEALTH_DETAILS:
+        body['detail'] = WATCHLIST_HEALTH_DETAILS[reason]
+        if reason == 'rejected':
+            body['explicit'] = True
+    elif not isinstance(reason, str) or reason not in _HEALTH_REASONS - {'recovered'}:
+        reason = {'records': 'missing', 'watchlist': 'rejected'}.get(component, 'failed')
     body['reason'] = reason
     if isinstance(since, str) and re.fullmatch(
             r'\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,6})?)?(?:Z|[+-]\d{2}:\d{2})', since):
@@ -96,7 +115,7 @@ def render(n: Notification) -> tuple[str, str, int, list[str]]:
         title = f'Cornicen: {n.record_id}'
         detail = body.get('detail', ' · '.join(n.reasons))
         if state:
-            body = health_body(n.record_id, state, reason=body.get('reason'), since=body.get('since'),
+            body = health_body(n.record_id, state, reason=health_reason(n.record_id, body), since=body.get('since'),
                                days_open=body.get(DAYS_OPEN), oldest_open=body.get(OLDEST_OPEN))
             title = f'Cornicen: {body["record_id"]}'
             title += ' recovered' if state == 'healthy' else ' unhealthy'
@@ -105,6 +124,9 @@ def render(n: Notification) -> tuple[str, str, int, list[str]]:
                 + (f' since {body["since"]}' if 'since' in body else ''))
             if DAYS_OPEN in body:
                 detail = health_detail(body[DAYS_OPEN], body[OLDEST_OPEN])
+            elif (body['record_id'] == 'watchlist' and state == 'unhealthy'
+                  and health_reason('watchlist', body) in WATCHLIST_HEALTH_DETAILS):
+                detail = body['detail']
         return title, detail, 5 if state == 'unhealthy' else 3, ['information_source']
     name, product, version = _inventory(n)
     if body.get('release_behind'):
@@ -128,7 +150,9 @@ def render(n: Notification) -> tuple[str, str, int, list[str]]:
         lines.append(f"Acceptance lapsed ({lapsed['why']}): {_clean_reason(lapsed['reason'])}")
     kev = body.get('kev')
     if kev:
-        text = f'KEV: listed {kev.get("dateAdded", "date unknown")}, CISA due {kev.get("dueDate", "not stated")}'
+        added = _kev_date(kev.get('dateAdded'), 'date unknown')
+        due = _kev_date(kev.get('dueDate'), 'not stated')
+        text = f'KEV: listed {added}, CISA due {due}'
         if kev.get('knownRansomwareCampaignUse') == 'Known':
             text += ' · known ransomware use'
         lines.append(text)
@@ -178,6 +202,10 @@ def render(n: Notification) -> tuple[str, str, int, list[str]]:
     score = body.get('cna_cvss_score')
     lines.append('CNA CVSS score: ' + (str(score) if type(score) in (int, float) else 'unknown'))
     return title, '\n'.join(lines), 5 if n.urgency == 'urgent' else 3, ['rotating_light'] if n.urgency == 'urgent' else ['information_source']
+
+
+def _kev_date(value, fallback):
+    return value if isinstance(value, str) and _KEV_DATE.fullmatch(value) else fallback
 
 
 def _clean_reason(reason):

@@ -232,7 +232,7 @@ until = 2099-01-01
                     'epss': 'Complete fetch; content age within source policy',
                     'kev': 'Complete fetch; catalog 0 days old',
                     'watchlist': ('Incomplete ingest; retry pending; last error: RuntimeError: '
-                                  'Cannot [redacted] for [redacted] 77391'
+                                  'Cannot [redacted] for [redacted]'
                                   if state == 'failed-rematch' else 'No fetch failure'),
                 }
                 self.assertEqual({key: value[key] for key in original_keys}, expected)
