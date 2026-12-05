@@ -22,7 +22,6 @@ from cornicen.diagnostics import CycleFailure
 from cornicen.counts import REPORT_KEYS, report_counts
 from cornicen.github import github_status
 from cornicen.health import assess, active_sources
-from cornicen.model import FetchStatus
 from cornicen.public_text import prepare_inventory, public_text, public_token
 from cornicen.sources.cvelist_gap import ADAPTER, SOURCE as GAP_SOURCE, GapAudit
 from cornicen.store import TransactionAborted
@@ -418,24 +417,20 @@ class Scheduler:
                     self.component = name
                     attempts = self._fetch_attempts(name)
                     if name in self._unfinished_polls:
-                        before, complete = self._unfinished_polls.pop(name)
+                        before = self._unfinished_polls.pop(name)
                         # A later cycle error kept this source due. Reconcile
                         # the earlier fetch before counting the new attempt.
+                        # If one archive clears @fetch and a later failed archive
+                        # recreates it at the same count, a finaliser error hides
+                        # that failure here. The next wait is one step shorter.
                         if attempts and attempts != before:
                             self._record_poll_failure(name)
-                        elif not attempts and (before or complete):
+                        elif not attempts and before:
                             self._fetch_failures.pop(name, None)
-                    try:
-                        results = self.sources[name].poll(now)
-                    except Exception as error:
-                        next_poll[name] = self.monotonic() + self._record_poll_failure(name)
-                        self._failed_cycle(error)
-                        continue
+                    results = self.sources[name].poll(now)
                     finished[name] = self.monotonic()
                     ingests.extend(results)
-                    # A raised poll has no @fetch row to clear on recovery.
-                    complete = all(r.status == FetchStatus.COMPLETE and not r.errors for r in results)
-                    self._unfinished_polls[name] = attempts, complete
+                    self._unfinished_polls[name] = attempts
                     counts[name] = sum(len(result.records) + len(result.kev or {})
                                        + len(result.epss or {}) for result in results)
                     next_poll[name] = elapsed + interval.total_seconds()

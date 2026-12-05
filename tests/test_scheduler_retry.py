@@ -75,16 +75,33 @@ class SchedulerRetryTests(unittest.TestCase):
         self.scheduler.tick()
         self.assertEqual(self.poll.call_count, 2)
 
-    def test_raised_poll_shares_sequence_and_other_sources_poll(self):
-        self.poll.side_effect = [TimeoutError(), self.failure, TimeoutError(), self.success]
-        self.scheduler.tick()
-        for name in ('kev', 'epss'):
-            self.sources[name].poll.assert_called_once()
-        for minutes in (2, 5, 15):
-            self.assert_delay(minutes)
-            self.advance(minutes)
-            self.scheduler.tick()
-        self.assert_delay(60)
+    def test_raised_poll_retries_each_minute_and_sends_one_failure_notice(self):
+        self.poll.side_effect = TimeoutError()
+        start = self.clock()
+
+        def wait(seconds):
+            self.assertEqual(seconds, 60)
+            if self.clock() == start + timedelta(minutes=10):
+                self.scheduler.stop.set()
+            else:
+                self.advance(1)
+
+        with patch.object(self.scheduler.stop, 'wait', side_effect=wait), \
+                patch.object(self.engine.notifier, 'send', wraps=self.engine.notifier.send) as send:
+            self.scheduler.run()
+
+        self.assertEqual([call.args[0] for call in self.poll.call_args_list],
+                         [start + timedelta(minutes=i) for i in range(11)])
+        self.sources['kev'].poll.assert_not_called()
+        self.sources['epss'].poll.assert_not_called()
+        self.assertEqual(self.engine.notifier.delivered, [
+            dict(t='2026-11-03T00:00:00Z', watch='', record='cvelist',
+                 reasons=['unhealthy'], urgency='health'),
+        ])
+        self.assertEqual([call.args[0].body for call in send.call_args_list], [
+            dict(record_id='cvelist', state='unhealthy', detail='CVE List ingest failed',
+                 reason='failed', error='TimeoutError', since='2026-11-03T00:00Z'),
+        ])
 
     def test_committed_recovery_resets_sequence_after_cycle_failure(self):
         self.poll.side_effect = [self.failure, self.success, self.failure]
@@ -98,18 +115,6 @@ class SchedulerRetryTests(unittest.TestCase):
         self.advance(1)
         self.scheduler.tick()
         self.assertEqual(self.poll.call_count, 3)
-        self.assert_delay(2)
-
-    def test_recovery_after_raised_poll_resets_even_if_cycle_fails(self):
-        self.poll.side_effect = [TimeoutError(), self.success, self.failure]
-        self.scheduler.tick()
-        self.advance(2)
-        with patch.object(self.engine, '_retry_records', side_effect=RuntimeError('finalization')):
-            with self.assertRaisesRegex(RuntimeError, 'finalization'):
-                self.scheduler.tick()
-        self.assertEqual(self.store.get_meta('complete:cvelist'), '1')
-        self.advance(1)
-        self.scheduler.tick()
         self.assert_delay(2)
 
     def test_rolled_back_recovery_keeps_sequence(self):
