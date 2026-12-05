@@ -73,6 +73,11 @@ component uses fixed words and aggregate counts only; failures do not change
 CVE source health. Status reports the number of enabled watches, never their
 repositories.
 
+## Container log
+
+The container log carries only Cornicen's own words, integers and ISO times,
+including release-check diagnostics; upstream release tags stay in digest bodies.
+
 ## Command failure diagnostics
 
 Untrusted text in every `command failed: <Type>: <message>` line passes through
