@@ -22,6 +22,7 @@ from cornicen.diagnostics import CycleFailure
 from cornicen.counts import REPORT_KEYS, report_counts
 from cornicen.github import github_status
 from cornicen.health import assess, active_sources
+from cornicen.model import FetchStatus
 from cornicen.public_text import prepare_inventory, public_text, public_token
 from cornicen.sources.cvelist_gap import ADAPTER, SOURCE as GAP_SOURCE, GapAudit
 from cornicen.store import TransactionAborted
@@ -29,6 +30,7 @@ from cornicen.versionsfile import ParsedVersions, UNCONFIRMED, bind_versions, un
 from cornicen.watchlist import document_stamp, load_document, validate_watch_transition, WatchlistError
 
 
+FETCH_RETRY_SECONDS = (120, 300, 900)
 ACCEPTANCE_RETRY = timedelta(hours=1)
 
 
@@ -126,6 +128,8 @@ class Scheduler:
         self.output = output
         self.stop = threading.Event()
         self.next_poll = {}
+        self._fetch_failures = {}
+        self._unfinished_polls = {}
         delay = self._epss_current_date_delay(self.clock())
         if delay is not None:
             self.next_poll['epss'] = self.monotonic() + delay
@@ -377,6 +381,23 @@ class Scheduler:
         self.deadman_worker = threading.Thread(target=request, daemon=True)
         self.deadman_worker.start()
 
+    def _fetch_attempts(self, source):
+        row = self.engine.db.execute(
+            "SELECT attempts FROM retry_queue WHERE source=? AND record_id='@fetch'",
+            (source,)).fetchone()
+        return row[0] if row else 0
+
+    def _record_poll_failure(self, source):
+        interval = self.intervals[source].total_seconds()
+        if source == 'epss':
+            # A missing daily score file is normally polled hourly.
+            interval = min(interval, 3600)
+        failures = self._fetch_failures.get(source, 0)
+        if failures < len(FETCH_RETRY_SECONDS):
+            self._fetch_failures[source] = failures + 1
+            return min(interval, FETCH_RETRY_SECONDS[failures])
+        return interval
+
     def tick(self):
         self.component = 'scheduler'
         self._watch_apply_failed = False
@@ -389,13 +410,32 @@ class Scheduler:
         ingests = []
         counts = {}
         next_poll = dict(self.next_poll)
+        finished = {}
         try:
             for name, interval in self.intervals.items():
                 counts[name] = 0
                 if name not in self.next_poll or elapsed >= self.next_poll[name]:
                     self.component = name
-                    results = self.sources[name].poll(now)
+                    attempts = self._fetch_attempts(name)
+                    if name in self._unfinished_polls:
+                        before, complete = self._unfinished_polls.pop(name)
+                        # A later cycle error kept this source due. Reconcile
+                        # the earlier fetch before counting the new attempt.
+                        if attempts and attempts != before:
+                            self._record_poll_failure(name)
+                        elif not attempts and (before or complete):
+                            self._fetch_failures.pop(name, None)
+                    try:
+                        results = self.sources[name].poll(now)
+                    except Exception as error:
+                        next_poll[name] = self.monotonic() + self._record_poll_failure(name)
+                        self._failed_cycle(error)
+                        continue
+                    finished[name] = self.monotonic()
                     ingests.extend(results)
+                    # A raised poll has no @fetch row to clear on recovery.
+                    complete = all(r.status == FetchStatus.COMPLETE and not r.errors for r in results)
+                    self._unfinished_polls[name] = attempts, complete
                     counts[name] = sum(len(result.records) + len(result.kev or {})
                                        + len(result.epss or {}) for result in results)
                     next_poll[name] = elapsed + interval.total_seconds()
@@ -411,10 +451,15 @@ class Scheduler:
             else:
                 report = (self.engine.run_cycle(ingests, release_checks=False)
                           if self.engine.release_checker is not None else self.engine.run_cycle(ingests))
-            if next_poll.get('epss') != self.next_poll.get('epss'):
-                # Use the committed date: failed ingests must not defer retries.
-                delay = self._epss_current_date_delay(now)
-                next_poll['epss'] = elapsed + (3600 if delay is None else delay)
+            for name, end in finished.items():
+                if self._fetch_attempts(name):
+                    next_poll[name] = end + self._record_poll_failure(name)
+                else:
+                    self._fetch_failures.pop(name, None)
+                    if name == 'epss':
+                        delay = self._epss_current_date_delay(now)
+                        next_poll[name] = elapsed + (3600 if delay is None else delay)
+            self._unfinished_polls.clear()
             self._collect_releases()
             self._releases()
             self._acceptance(now)

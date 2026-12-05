@@ -15,7 +15,7 @@ Cornicen is for homelabs and small networks. You tell it what you run. It watche
   Email uses the ntfy server’s own forwarding; Cornicen stores no mail credentials.
 - **Silent first run.** The first bootstrap records what already matches and sends one summary; after that you hear only about changes.
 
-**Status:** version 0.17.0, pre-1.0 and maintained. Changes land on `main`; the version is in `pyproject.toml`.
+**Status:** version 0.17.1, pre-1.0 and maintained. Changes land on `main`; the version is in `pyproject.toml`.
 
 ## Contents
 
@@ -100,6 +100,8 @@ the channel's size limit.
 | Cisco CSAF — off until gate C | Budgeted download of the changes.csv/index.txt union, independent of watches; gate C not met | disabled |
 | Debian (OSV) — off until gate D | Whole Debian export, independent of watches; gate D not met | disabled |
 | Synology (RSS) — off until gate S | Whole security advisory feed, independent of watches; gate S not met | disabled |
+
+After a failed or incomplete CVE List, KEV or EPSS fetch, Cornicen retries after 2, 5 and 15 minutes, then at the source’s normal interval. Each delay starts when that poll finishes and is capped at the normal interval. A successful fetch resets the sequence.
 
 ### CVE List coverage check
 
