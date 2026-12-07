@@ -29,6 +29,11 @@ FIXED_PROTOCOL_LITERALS = {
 # Part A's structured status, reload and explain values have their own
 # provenance. They must not make arbitrary exception text more permissive.
 STRUCTURED_DIAGNOSTIC_LITERALS = {
+    'sources/cvelist.py': frozenset((
+        'CVE List fetch failed at %s: %s', 'processing', 'listing page ', ' attempt ', ' of ',
+        'end-of-day tag lookup', 'pinned snapshot tag lookup',
+        'delta asset download', 'snapshot asset download',
+    )),
     'cli.py': frozenset(('matching configuration differs from what the daemon applied',)),
     'engine.py': frozenset(('watchlist_rejected', 'retries', 'rejected+retries',
                          'health_episode:watchlist', 'last_error:watchlist',
@@ -38,6 +43,7 @@ STRUCTURED_DIAGNOSTIC_LITERALS = {
     'scheduler.py': frozenset(('watchlist_rejected', 'watch list apply failed (')),
 }
 STRUCTURED_DIAGNOSTIC_CLASSES = {
+    'sources/cvelist.py': frozenset(('_FetchStep',)),
     'diagnostics.py': frozenset(('CycleFailure',)),
     'watchlist.py': frozenset(('_ValidatedDocument',)),
 }

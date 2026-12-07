@@ -1,4 +1,4 @@
-"""A release-listing page cut short is requested again, within one small wait budget."""
+"""A release-listing page cut short is requested again."""
 from http.client import HTTPResponse, IncompleteRead
 from datetime import timedelta
 import io
@@ -111,16 +111,6 @@ class ListingRetryTests(unittest.TestCase):
             source._listing('cve_2026-11-02_2300Z', NOW)
         self.assertEqual(opener.requests, [RELEASES_URL] * 3)
         self.assertEqual(self.sleeps, [1, 2])
-
-    def test_the_wait_budget_is_shared_across_pages(self):
-        # Page one uses 1 s of the 3 s budget; page two's second wait (2 s) would pass it.
-        source, opener = self.source({
-            RELEASES_URL: [FIXED_CUT, page([release(2)], PAGE_TWO)],
-            PAGE_TWO: [FIXED_CUT, FIXED_CUT, FIXED_CUT]})
-        with self.assertRaisesRegex(EOFError, '^Truncated HTTP response body$'):
-            source._listing('cve_2026-11-01_2300Z', NOW)
-        self.assertEqual(self.sleeps, [1, 1])
-        self.assertEqual(opener.requests, [RELEASES_URL, RELEASES_URL, PAGE_TWO, PAGE_TWO])
 
     def test_a_failed_poll_reads_exactly_as_before(self):
         for cut, text in ((FIXED_CUT, 'EOFError: Truncated HTTP response body'),

@@ -1,7 +1,7 @@
 # script-purpose: Read CVE List snapshot archives and cumulative daily deltas.
 # script-class: pipeline-tool
 # script-trigger: Poll scheduler and release checks.
-# script-tests: tests/test_cvelist_source.py, tests/test_cvelist_gap.py, tests/test_github_token.py
+# script-tests: tests/test_cvelist_source.py, tests/test_cvelist_gap.py, tests/test_github_token.py, tests/test_cvelist_fetch_step_log.py
 """Read release metadata and archives; stage temporary downloads and update fetch metadata.
 
 Library API with no process exit codes.
@@ -166,6 +166,31 @@ class _Records(Sequence):
 
 
 _stamp = validate.release_stamp
+
+class _FetchStep:
+    """Track the active request within one poll, and name a failed poll's step once."""
+
+    def __init__(self, get):
+        self._get = get
+        self.step = 'processing'
+        self.caught = None
+        self._warned = False
+
+    def get(self, step, *args, **kwargs):
+        self.step = step
+        response = self._get(*args, **kwargs)
+        self.step = 'processing'
+        return response
+
+    def warn(self, kind):
+        # Takes the exception's type, never the exception: a saved exception
+        # would keep the failed archive's frame and its record spool alive.
+        if self._warned:
+            return
+        self._warned = True
+        logging.getLogger(__name__).warning('CVE List fetch failed at %s: %s',
+                                            self.step, kind.__name__)
+
 
 class CveListSource:
     def __init__(self, http, store, github_token_problem=None, *, ntfy_token=None, deadman_url=None, webhook_url=None, webhook_secret=None):
@@ -404,17 +429,17 @@ class CveListSource:
 
     # GitHub sometimes cuts a large listing page short; the same request
     # normally succeeds when repeated. Each attempt is an ordinary _get.
-    # Waits share one budget per listing, so a bad hour cannot stall a poll.
     LISTING_ATTEMPTS = 3
-    LISTING_WAIT_SECONDS = 3
+    LISTING_TOTAL_WAIT_SECONDS = 15
 
-    def _listing_page(self, url, now):
+    def _listing_page(self, url, now, page_number, fetch):
         for attempt in range(1, self.LISTING_ATTEMPTS + 1):
             try:
                 # Date each attempt by the poll time plus the seconds already waited,
                 # so a rate-limit deferral is measured from when the request went out.
-                waited = self.LISTING_WAIT_SECONDS - self._listing_wait_left
-                return self._get(url, now + timedelta(seconds=waited), allowed=(422,))
+                waited = self.LISTING_TOTAL_WAIT_SECONDS - self._listing_wait_left
+                step = f'listing page {page_number} attempt {attempt} of {self.LISTING_ATTEMPTS}'
+                return fetch.get(step, url, now + timedelta(seconds=waited), allowed=(422,))
             except (EOFError, IncompleteRead) as error:
                 try:
                     status = error.truncated_body
@@ -423,15 +448,18 @@ class CveListSource:
                 wait = attempt
                 if status != 200 or attempt == self.LISTING_ATTEMPTS or wait > self._listing_wait_left:
                     raise
+                fetch.step = 'processing'
                 self._listing_wait_left -= wait
                 logging.getLogger(__name__).info('GitHub response truncated; retry (%d of %d)',
                                                  attempt + 1, self.LISTING_ATTEMPTS)
                 self._retry_sleep(wait)
 
-    def _listing(self, cursor, now):
+    def _listing(self, cursor, now, fetch=None):
+        if fetch is None:
+            fetch = _FetchStep(self._get)
         releases = []
         self._listing_tag_counts = {}
-        self._listing_wait_left = self.LISTING_WAIT_SECONDS
+        self._listing_wait_left = self.LISTING_TOTAL_WAIT_SECONDS
         entries_seen = 0
         exhausted = False
         url = RELEASES_URL
@@ -444,7 +472,7 @@ class CveListSource:
             if len(visited) >= MAX_RELEASE_PAGES:
                 raise ValueError('GitHub pagination page limit exceeded')
             visited.add(url)
-            response = self._listing_page(url, now)
+            response = self._listing_page(url, now, len(visited), fetch)
             if response.status == 422:
                 error = json.loads(response.body)
                 if not isinstance(error, dict):
@@ -572,15 +600,19 @@ class CveListSource:
                 errors.extend(validate.delta(manifest, decoded))
         return validation_errors
 
-    def _archive(self, release, origin, now):
+    def _archive(self, release, origin, now, fetch=None):
         snapshot = origin == Origin.SNAPSHOT
         path = None
+        # Only the poll names a failed step; the projection pass passes no tracker.
+        if fetch is None:
+            fetch = _FetchStep(self._get)
         records = _Records(self.directory)
         errors = []
         validation_errors = 0
         try:
             asset, stamp = validate.release_asset(release['tag_name'], release['assets'], snapshot=snapshot)
-            response = self._get(asset['browser_download_url'], now, to_file=True,
+            step = 'snapshot asset download' if snapshot else 'delta asset download'
+            response = fetch.get(step, asset['browser_download_url'], now, to_file=True,
                                  budget='cvelist_snapshot' if snapshot else 'cvelist_delta')
             path = response.path
             if stamp > now + timedelta(hours=2):
@@ -626,6 +658,7 @@ class CveListSource:
                                 record_validation_errors=validation_errors,
                                 nonempty_delta_day=stamp.date() if not snapshot and records and not errors else None)
         except (OSError, HTTPException, EOFError, ValueError, TypeError, KeyError, BadZipFile, RecursionError) as error:
+            fetch.caught = type(error)
             errors.append(f'{type(error).__name__}: {error}')
             status = FetchStatus.PARTIAL if records else FetchStatus.FAILED
             return IngestResult('cvelist', status, origin, None, None,
@@ -635,6 +668,15 @@ class CveListSource:
                 path.unlink(missing_ok=True)
 
     def poll(self, now):
+        fetch = _FetchStep(self._get)
+        try:
+            return self._poll(now, fetch)
+        except Exception as error:
+            # A poll that raises is still named; the scheduler handles it as before.
+            fetch.warn(type(error))
+            raise
+
+    def _poll(self, now, fetch):
         now = now.astimezone(timezone.utc)
         results = []
         active = self.http.github_token is not None
@@ -658,7 +700,7 @@ class CveListSource:
             snapshot_complete = self.store.get_meta('cvelist_snapshot_complete')
             if cursor is None and snapshot_complete and cutoff:
                 cursor = f'cve_{datetime.fromisoformat(cutoff):%Y-%m-%d}_0000Z'
-            releases, listing_exhausted = self._listing(cursor, now)
+            releases, listing_exhausted = self._listing(cursor, now, fetch)
             latest = max(releases, key=lambda r: _stamp(r['tag_name']))
             by_day = {}
             for release in sorted(releases, key=lambda r: _stamp(r['tag_name'])):
@@ -675,7 +717,8 @@ class CveListSource:
                         tag = f'cve_{day}_at_end_of_day'
                         # A listed EOD is already the exact desired release.
                         if by_day.get(day, {}).get('tag_name') != tag:
-                            response = self._get(RELEASES_URL + '/tags/' + tag, now, allowed=(404,))
+                            response = fetch.get('end-of-day tag lookup', RELEASES_URL + '/tags/' + tag,
+                                                 now, allowed=(404,))
                             if response.status == 200:
                                 release = json.loads(response.body)
                                 if not isinstance(release, dict) or release.get('tag_name') != tag:
@@ -706,7 +749,8 @@ class CveListSource:
                 if pinned:
                     snapshot_release = next((r for r in snapshots if r['tag_name'] == pinned), None)
                     if snapshot_release is None:
-                        snapshot_release = json.loads(self._get(RELEASES_URL + '/tags/' + pinned, now).body)
+                        response = fetch.get('pinned snapshot tag lookup', RELEASES_URL + '/tags/' + pinned, now)
+                        snapshot_release = json.loads(response.body)
                         if not isinstance(snapshot_release, dict) or snapshot_release.get('tag_name') != pinned:
                             raise ValueError('Unexpected pinned snapshot release')
                         problems = validate.release(pinned, snapshot_release.get('assets'), snapshot_release.get('published_at'), now)
@@ -718,7 +762,9 @@ class CveListSource:
                     snapshot_release = max(snapshots, key=lambda r: _stamp(r['tag_name']))
                 if reconcile and _stamp(snapshot_release['tag_name']).date() <= day:
                     raise ValueError(f'No full snapshot cutoff covers {day}')
-                snapshot = self._archive(snapshot_release, Origin.SNAPSHOT, now)
+                snapshot = self._archive(snapshot_release, Origin.SNAPSHOT, now, fetch)
+                if fetch.caught is not None:
+                    fetch.warn(fetch.caught)
                 results.append(snapshot)
                 if snapshot.status != FetchStatus.COMPLETE:
                     return results
@@ -750,7 +796,9 @@ class CveListSource:
                         release, order = candidate, candidate_order
                 if cursor and not reconcile and _stamp(release['tag_name']) <= _stamp(cursor):
                     continue
-                result = self._archive(release, Origin.DELTA, now)
+                result = self._archive(release, Origin.DELTA, now, fetch)
+                if fetch.caught is not None:
+                    fetch.warn(fetch.caught)
                 results.append(result)
                 # A later complete ingest must never move the cursor past an
                 # earlier incomplete day in the same engine cycle.
@@ -766,6 +814,7 @@ class CveListSource:
                                             None, None, unchanged=True))
             return results
         except (OSError, EOFError, HTTPException, ValueError, TypeError, KeyError, RecursionError) as error:
+            fetch.warn(type(error))
             results.append(IngestResult('cvelist', FetchStatus.FAILED, Origin.DELTA, None, None,
                                         errors=(f'{type(error).__name__}: {error}',)))
             return results

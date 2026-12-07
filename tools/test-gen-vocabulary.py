@@ -14,6 +14,12 @@ from gen_vocabulary import ROOT, generate
 
 
 class GenerationTests(unittest.TestCase):
+    def test_fetch_labels_do_not_expand_generic_vocabulary(self):
+        vocabulary = generate().splitlines()
+        for word in ('attempt', 'end-of-day', 'lookup', '_fetchstep'):
+            with self.subTest(word=word):
+                self.assertNotIn(f'    {word!r},', vocabulary)
+
     def test_generated_vocabulary_matches_checked_in_bytes(self):
         target = ROOT / 'src/cornicen/vocabulary.py'
         self.assertEqual(generate().encode('utf-8'), target.read_bytes())
