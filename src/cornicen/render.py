@@ -129,14 +129,14 @@ def render(n: Notification) -> tuple[str, str, int, list[str]]:
                 detail = body['detail']
         return title, detail, 5 if state == 'unhealthy' else 3, ['information_source']
     name, product, version = _inventory(n)
+    lines = ['EOL: ' + _EOL] if body.get('eol') else []
     if body.get('release_behind'):
+        lines.extend((f'{product} {version}', 'Latest release: ' + _clean_reason(body['tag'])))
         return (f'Cornicen: you are behind — {name}',
-                f'{product} {version}\nLatest release: ' + _clean_reason(body['tag']),
-                3, ['information_source'])
+                '\n'.join(lines), 3, ['information_source'])
     title = f'Cornicen: {n.record_id} — {name} ({product} {version})'
     if n.urgency == 'urgent':
         title = '🚨 ' + title
-    lines = ['EOL: ' + _EOL] if body.get('eol') else []
     if 'epss_crossed' in n.reasons:
         lines.append(epss_crossing_text(n.record_id))
     lines.append('Why: ' + ' · '.join(n.reasons))

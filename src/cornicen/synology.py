@@ -55,8 +55,15 @@ def parse_feed(body):
     if not 1 <= len(items) <= 5000:
         raise ValueError(FixedDiagnostic('invalid Synology RSS envelope'))
     keys = ('guid', 'link', 'title', 'pubDate', 'description')
-    return ([{key: item.findtext(key) for key in keys if item.find(key) is not None}
-             for item in items], {'lastBuildDate': channel.findtext('lastBuildDate')})
+    raw_items = []
+    for item in items:
+        fields = {}
+        for key in keys:
+            values = [element.text or '' for element in item.findall(key)]
+            if values:
+                fields[key] = values[0] if len(values) == 1 else values
+        raw_items.append(fields)
+    return raw_items, {'lastBuildDate': channel.findtext('lastBuildDate')}
 
 
 def _captures(template, names):
@@ -167,25 +174,41 @@ def _duplicate_key(item):
     return dict(item, pubDate=published)
 
 
+def _has_duplicate_fields(item):
+    return any(isinstance(value, list) for value in item.values())
+
+
 def normalise_items(items, diagnostics):
     """Map a feed after distinguishing conflicting raw items from mapping failures."""
     identities = [_identity(item)[1] for item in items]
     first, conflicts = {}, set()
     for item, identity in zip(items, identities):
-        if identity is not None:
+        if identity is not None and not _has_duplicate_fields(item):
             key = _duplicate_key(item)
             if first.setdefault(identity, key) != key:
                 conflicts.add(identity)
     # Preserve distinct digests for the store's conflict index without carrying
     # conflicting raw text into the staged members.
-    return [dict(id=identity, raw_digest=sha256(json.dumps(item, sort_keys=True).encode()).hexdigest())
-            if identity in conflicts else normalise(item, diagnostics=diagnostics)
-            for item, identity in zip(items, identities)]
+    members = []
+    for item, identity in zip(items, identities):
+        if _has_duplicate_fields(item):
+            member = normalise(item, diagnostics=diagnostics)
+            if identity in first:
+                member['id'] = None
+        elif identity in conflicts:
+            member = dict(id=identity, raw_digest=sha256(json.dumps(item, sort_keys=True).encode()).hexdigest())
+        else:
+            member = normalise(item, diagnostics=diagnostics)
+        members.append(member)
+    return members
 
 
 def normalise(item, *, diagnostics=None):
     """Map one raw item, keeping an identifiable malformed member for quarantine."""
     guid, identity = _identity(item)
+    if _has_duplicate_fields(item):
+        return dict(id=identity, mapping_error='duplicate Synology item field',
+                    raw_digest=sha256(json.dumps(item, sort_keys=True).encode()).hexdigest())
     if identity is None:
         return dict(id=None, guid=guid, mapping_error='invalid Synology guid')
     for key in ('link', 'title', 'pubDate', 'description'):

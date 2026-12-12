@@ -27,7 +27,7 @@ from cornicen.config import load_config
 from cornicen import importer
 from cornicen.diagnostics import (FixedDiagnostic, alias_diagnostic, file_error,
                                   read_text, toml_error, token_permissions)
-from cornicen.counts import report_counts
+from cornicen.counts import report_counts, watch_filter
 from cornicen.github import github_status
 from cornicen.engine import Engine
 from cornicen.fetch import Http
@@ -59,8 +59,9 @@ EOL_COVERAGE_NOTICE = ('coverage limited: the vendor issues no advisories for un
 def _eol_ids(config, document=None, watch_ids=None):
     if document is None:
         document, _ = _diagnostic_document(config, None)
+    watch_ids = {watch_id.casefold() for watch_id in watch_ids or ()}
     return [watch.id for watch in (document[0] if document else ())
-            if watch.eol and (not watch_ids or watch.id in watch_ids)]
+            if watch.eol and (not watch_ids or watch.id.casefold() in watch_ids)]
 
 
 _notice_printed = False
@@ -485,6 +486,7 @@ REPORT_GROUPS = (*DEFAULT_REPORT_GROUPS, 'unknown')
 
 
 def report(store, args, eol_ids=(), config=None, now=None, *, document=None, binding=None, output=None):
+    watch_ids = {watch_id.casefold() for watch_id in args.watch or ()}
     snapshot = nullcontext() if store.connection.in_transaction else store.transaction()
     with snapshot:
         accepted = None
@@ -517,24 +519,21 @@ def report(store, args, eol_ids=(), config=None, now=None, *, document=None, bin
             ('Dead letters', 'SELECT source,record_id,attempts FROM dead_letters'),
         )
         selected = []
+        clause, params = watch_filter(store.connection, watch_ids) if watch_ids else ('', ())
         for (group, (label, query)) in zip(DEFAULT_REPORT_GROUPS, groups):
             if args.group and group not in args.group:
                 continue
-            params = ()
-            if args.watch:
-                if group == 'dead-letters':
-                    continue
-                query += ' AND watch_id IN (' + ','.join('?' for _ in args.watch) + ')'
-                params = tuple(args.watch)
-            selected.append((group, label, query, params))
+            if watch_ids and group == 'dead-letters':
+                continue
+            selected.append((group, label, query + clause, params))
         unknown_selected = 'unknown' in (args.group or ())
         unknown_items = []
         unknown_accepted = 0
         if unknown_selected:
-            watch_ids = {watch.id.casefold() for watch in watches}
-            if args.watch:
-                watch_ids.intersection_update(watch.casefold() for watch in args.watch)
-            for row in unknowns.rows(store.connection, watch_ids):
+            current_ids = {watch.id.casefold() for watch in watches}
+            if watch_ids:
+                current_ids.intersection_update(watch_ids)
+            for row in unknowns.rows(store.connection, current_ids):
                 entry = annotation(row)
                 unknown_accepted += entry is not None and entry['state'] == 'active'
                 unknown_items.append(dict(
@@ -548,7 +547,7 @@ def report(store, args, eol_ids=(), config=None, now=None, *, document=None, bin
         if text_format:
             totals = report_counts(store.connection, watches, entries, now,
                                    config.timezone if config else 'UTC',
-                                   groups=args.group, watch_ids=args.watch)
+                                   groups=args.group, watch_ids=watch_ids)
             count_keys = ('affected', 'exploited_unknown', 'open', 'not_affected', 'dead_letters')
             keys_by_group = dict(zip(DEFAULT_REPORT_GROUPS, count_keys))
             counts = [f'{label}: {totals[keys_by_group[group]]}'
@@ -847,6 +846,9 @@ def _command(args, *, config=None):
                 validated_document = _ValidatedDocument(config.watchlist_path, stamp, watches, accepts)
         aliases = AliasMap.load(extra=config.aliases_path)
         if args.command == 'explain':
+            if config.versions_path is not None:
+                versions = versionsfile.parse_versions(versionsfile.read_versions(config.versions_path))
+                watches = versionsfile.bind_versions(versions, watches).effective
             return explain(store, watches, aliases, args.cve, args.watch)
         if args.command == 'replay':
             return replay(store, watches, aliases, args.list)

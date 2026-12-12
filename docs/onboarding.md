@@ -61,7 +61,7 @@ Do this after the first bootstrap, so the database holds records.
    identity match` means none of the watch's selectors matched the record.
    There is no `Evidence` line.
 
-`explain` reads the watch list in its config, not a `--file` candidate. To
+`explain` reads the configured watch list and applies `versions_path` when set. To
 inspect a candidate without making it live, run `cornicen --config
 REVIEW_CONFIG explain CVE-ID --watch ID`. Point `watchlist_path` in that
 separate config at the candidate and keep the same database.
@@ -177,14 +177,14 @@ For a version-based hold, `version` must equal the watch's effective version.
 The daemon uses the installed version it loaded at startup from
 `versions_path`, if that file lists the watch; otherwise it uses the watch's
 own `version`. An upgrade that leaves the effective version unchanged does not
-end the hold. `watch check` and `explain` read only the declared versions, so
+end the hold. `watch check` reads the declared versions, so
 `watch check` can show a hold as active after it has lapsed in the daemon. For a
 date-only hold, use `until = 2027-03-01` in place of `until_version_change`
 and `version`. With both conditions, the first to lapse ends the hold.
 
 The entry can hold new-match and acceptance-lapsed notifications. A KEV or
-exploited match alerts anyway and says `alerting anyway`. SSVC `active` alone
-does not. `watch check` lists the accept entry separately and leaves the match
+exploited match alerts anyway and says `alerting anyway`. So does an affected
+match with CISA SSVC Exploitation `active`. `watch check` lists the accept entry separately and leaves the match
 unchanged.
 
 An `osv` selector takes the feed's exact Debian release identifier as

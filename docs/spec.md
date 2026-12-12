@@ -94,19 +94,21 @@ and keeps the last applied list.
 `[[accept]]` records a CVE/watch pair, a required trimmed reason (1–200
 characters), and `until` (inclusive local date), or `until_version_change = true`
 with its required recorded `version`. Both conditions may be used; the first
-lapse wins. CVE IDs normalize uppercase; duplicate case-folded pairs and malformed
-entries reject the file. Accept entries are separate from watches and their
-applied hash, so editing them never triggers matching. See the complete
+lapse wins. CVE IDs require ASCII digits and normalize to uppercase. Duplicate
+case-folded pairs and malformed entries reject the file. Accept entries are
+separate from watches and their applied hash, so editing them never triggers
+matching. See the complete
 [format, validation and warnings](watch-lists.md#accept-entries).
 
-At delivery refresh, active entries hold only new-match/acceptance-lapsed rows
-without KEV or exploitation. Held rows remain pending with `accepted` metadata,
+At delivery refresh, active entries hold only new-match/acceptance-lapsed rows.
+KEV and known exploitation, including CISA SSVC Exploitation `active` on an
+affected match, bypass the hold. Held rows remain pending with `accepted` metadata,
 normal urgency and a due time rolled to the next digest; EPSS alone never breaks
 through. Corrections, health and baseline notifications are unaffected. Date or
 version lapse, or entry removal, releases a held row with `acceptance_lapsed`
-metadata. A separate transactional pass queues a normal lapse event for each
-lapsed entry with an active pair, including baseline or previously notified
-pairs. It writes only events/outbox and dedupes once per episode. Extending and
+metadata. A separate transactional pass queues a normal
+lapse event for each lapsed entry with an active pair, including baseline or
+previously notified pairs. It writes only events/outbox and dedupes once per episode. Extending and
 lapsing an entry again in the same episode does not notify twice. Holds never
 alter ingest state, cursors, retries, episodes or health policies.
 
@@ -187,14 +189,14 @@ First run downloads the latest **full snapshot** of CVE List V5, then the cumula
 ### 6.2 Cursors and catch-up
 
 - Each source keeps a durable cursor (CVE List: last fully processed release; KEV: `catalogVersion`; EPSS: score date).
-- CVE List deltas are **cumulative since midnight UTC**. Catch-up processes one release per missed day, in date order, plus the latest release today. For past days it fetches the direct GitHub `/releases/tags/` endpoint for `cve_YYYY-MM-DD_at_end_of_day`, ordered after `2300Z`, with asset `YYYY-MM-DD_delta_CVEs_at_end_of_day.zip`. End-of-day releases need not carry a snapshot. If yesterday's uncommitted end-of-day tag returns HTTP 404 in the first two hours after midnight UTC, Cornicen processes earlier missed days in order and then yesterday's latest listed hourly release if it is newer than the cursor. The poll stops there, skips reconciliation, and leaves yesterday's end-of-day release eligible for the next poll. The 404 has no fetch-health effect and the ordinary content-age check still runs. After the grace period, a 404 falls back to the latest listed hourly release when the listing is exhausted and triggers reconciliation when the listing is incomplete. Listing stops after passing the cursor day; HTTP 422 “Only the first 1000 results are available” ends the listing. A missed day older than the available releases requires full-snapshot reconciliation. If a day is missing, Cornicen reconciles from the latest available full snapshot and says so in health output. Unknown tags are skipped with a warning; a listing with no supported releases fails, including during bootstrap. Without a completed CVE List fetch, bootstrap becomes unhealthy after a two-hour grace period. Poll deadlines and loop elapsed time use a monotonic clock; UTC remains authoritative for metadata and digests. Persisted content times and cursor timestamps are checked for future skew; timestamps more than two hours in the future are unhealthy and cannot advance coverage.
+- CVE List deltas are **cumulative since midnight UTC**. Catch-up processes one release per missed day, in date order, plus the latest release today. For past days it fetches the direct GitHub `/releases/tags/` endpoint for `cve_YYYY-MM-DD_at_end_of_day`, ordered after `2300Z`, with asset `YYYY-MM-DD_delta_CVEs_at_end_of_day.zip`. End-of-day releases need not carry a snapshot. An end-of-day tag that carries an hourly file is treated as missing, as if it returned HTTP 404. Yesterday is checked even when the listing has nothing that recent. If yesterday's uncommitted end-of-day tag returns HTTP 404 in the first two hours after midnight UTC, Cornicen processes earlier missed days in order and then yesterday's latest listed hourly release if it is newer than the cursor. The poll stops there, skips reconciliation, and leaves yesterday's end-of-day release eligible for the next poll. The 404 has no fetch-health effect and the ordinary content-age check still runs. After the grace period, a 404 falls back to the latest listed hourly release when the listing is exhausted and triggers reconciliation when the listing is incomplete. Catch-up reads the listing to its last page, because tags can appear out of order. The listing is incomplete once it reaches 1,000 entries, or at HTTP 422 “Only the first 1000 results are available”. A missed day older than the available releases requires full-snapshot reconciliation. If a day is missing, Cornicen reconciles from the latest available full snapshot and says so in health output. If no delta has been applied since a snapshot, the next poll resumes from that snapshot's cutoff and does not download it again. Unknown tags are skipped with a warning; a listing with no supported releases fails, including during bootstrap. Without a completed CVE List fetch, bootstrap becomes unhealthy after a two-hour grace period. Poll deadlines and loop elapsed time use a monotonic clock; UTC remains authoritative for metadata and digests. Persisted content times and cursor timestamps are checked for future skew; timestamps more than two hours in the future are unhealthy and cannot advance coverage.
 - The cursor and committed CVE release identity advance only with the release's records and resulting events in one transaction. Already committed or older releases are ignored before applying records; incomplete releases remain retryable.
   If nested savepoint cleanup loses the whole transaction, `TransactionAborted` stops the cycle before retries or later records can commit; further nested scopes are refused until the outer scope exits. Ordinary record failures still isolate the record and preserve the cycle's other work.
 - A KEV catalog whose `dateReleased` precedes the stored content time is a failed fetch, including after restart. It leaves the accepted catalog and cursor untouched and keeps or makes KEV unhealthy.
 
 ### 6.3 Completeness
 
-A fetch is **complete**, **partial** or **failed**. Partial covers: a truncated or undecodable body, a non-empty `error[]` in a CVE delta, a referenced record that could not be fetched, a schema mismatch. Partial and failed records go to a durable retry queue; the cursor does not pass them. A 200 response with no body fails validation.
+A fetch is **complete**, **partial** or **failed**. Partial covers: a CVE delta archive that arrives cut short, an undecodable record inside one, a non-empty `error[]` in a CVE delta, a referenced record that could not be fetched, a schema mismatch (a version status other than `affected`, `unaffected` or `unknown` is one). A download that ends before its declared length, or an archive with no readable directory, is failed. A file that starts as a ZIP and stops before its end record is cut short, so it is partial. Partial and failed records go to a durable retry queue; the cursor does not pass them. A 200 response with no body fails validation.
 
 A valid delta ZIP with zero central-directory entries and a downloaded size
 of at most 1 KiB is eligible to be a complete empty delta at any hour.
@@ -204,9 +206,9 @@ duplicates marked as drafts or prereleases. The ZIP's end record cannot declare
 entries when the central directory is empty. Other archives require recognised
 records or an explicit zero-change manifest. An unrecognised record
 layout remains incomplete even with that manifest. An empty cumulative delta is
-partial if an earlier committed delta on the same UTC day contained records.
-Cornicen stores the UTC day of the latest committed non-empty delta in the same
-transaction as its cursor.
+partial if a delta already read for the same or a later UTC day held a record,
+even if the rest of that delta was damaged. Cornicen stores the latest such UTC
+day in the same transaction as that delta's records.
 
 ### 6.4 Bounded feeds (v1.1 adapters)
 
@@ -222,7 +224,7 @@ A feed that exposes only its newest N items cannot prove nothing was missed. Eve
 
 ### 6.5 EPSS
 
-- Bulk CSV: verify decompression completes, the header matches, the score date is new or unchanged, and the row count has not collapsed (>20% drop is a failure).
+- Bulk CSV: verify decompression completes, the header matches, the score date (the UTC date of the file's timestamp) is new or unchanged, and the row count has not collapsed (>20% drop is a failure).
 - Poll hourly while the committed score date is before today's UTC date (also when missing or invalid). Once today's date is stored, wait until the next UTC day, including after a restart. Poll deadlines use the monotonic clock. Fetches use the ordinary validated bulk download each time; redirect targets are not used to skip validation or transfer. The two-day staleness rule is unchanged.
 - A CVE with no score is **unknown**, shown as "EPSS: not yet scored."
 
@@ -422,7 +424,7 @@ Stated in the README exactly like this:
 - **v1.1 caveat (shipped latest-release checks):** `latest_release = "github:example-org/widget"` opts in per watch to daily repository-specific checks. There is no default list and no request without the field. The request carries only the repository path, never the watched version; it reveals what you run to GitHub. With the optional token, checks are tied to the operator's GitHub account as well as an IP address. GitHub advisories and per-CVE lookups remain unshipped. See [watch lists](watch-lists.md#latest-release-checks-opt-in-per-watch) and [privacy](privacy.md).
 - Runs as non-root, read-only root filesystem, writable volume only for SQLite, watch list mounted read-only. No inbound port. Secrets never go in the shareable TOML: the ntfy token comes from the environment or a file, and the optional GitHub token from a file only.
 - User-Agent configurable, default `Cornicen/<version> (+<repo URL>)`.
-- `ntfy_url` must be HTTP(S) with a host and no userinfo, query string or fragment. Path prefixes are allowed; invalid values are rejected at configuration loading with an error naming the key.
+- `ntfy_url` must be HTTP(S) with a host and no userinfo, query string or fragment. Path prefixes and ports from 1 to 65535 are allowed. Invalid values are rejected at configuration loading with an error naming the key.
 
 ## 9. Health
 
@@ -534,7 +536,7 @@ shortened to make room. Slack and Discord skip a link their markup would alter.
 Solution and workaround text is not rendered.
 
 - `explain CVE_ID --watch WATCH_ID`: resolve the locally retained CVE and KEV
-  against the current watch file. Print version/scheme, applicability,
+  against the current watch file with the configured installed versions applied. Print version/scheme, applicability,
   exploitation, evidence, confidence and alias-map version. Label stored pair
   state separately from current-file evaluation. An identity miss exits 0;
   unknown watch IDs and unavailable retained records exit 1. Missing retained

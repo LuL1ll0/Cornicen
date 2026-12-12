@@ -953,6 +953,9 @@ class Engine:
             complete = transport_complete = False
         if ingest.status != FetchStatus.FAILED and not empty_failure:
             if source == 'cvelist':
+                nonempty_day = ingest.nonempty_delta_day and ingest.nonempty_delta_day.isoformat()
+                if nonempty_day and nonempty_day > (self.store.get_meta('cvelist_nonempty_delta_day') or ''):
+                    self.store.set_meta('cvelist_nonempty_delta_day', nonempty_day)
                 baseline = (ingest.origin == Origin.SNAPSHOT and not self.store.get_meta('cvelist_snapshot_complete')
                             and not self.store.get_meta('baseline_complete'))
                 for record in ingest.records:
@@ -1246,6 +1249,7 @@ class Engine:
             if persist:
                 self.db.execute('UPDATE outbox SET body_json=? WHERE id=?',
                                 (json.dumps(body), row['id']))
+            body['eol'] = watch.eol
             return dict(row, body_json=json.dumps(body), urgency='normal')
         watch = next((w for w in self.watches if w.id == body['watch_id']), None)
         route = self.route(body['record_id'], watch) if watch else 'v1'
@@ -1308,7 +1312,9 @@ class Engine:
             due = self._now().isoformat() if urgency == 'urgent' else self._digest()
         if current == 'active':
             held = (set(reasons) <= {'new match', 'acceptance lapsed'}
-                    and not body.get('kev') and not pair['exploited'])
+                    and not body.get('kev') and not pair['exploited']
+                    and not (pair['state'] == 'affected'
+                             and body['ssvc'].get('Exploitation') == 'active'))
             body['accepted'] = dict(accept.detail(entry), held=held)
             if held:
                 urgency, due = 'normal', self._digest()

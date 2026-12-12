@@ -71,7 +71,7 @@ def canonical(value):
 
 
 def digest(value):
-    return sha256(canonical(value).encode()).hexdigest()
+    return sha256(v.encode_json(value)).hexdigest()
 
 
 def instant(value):
@@ -339,7 +339,7 @@ class AdapterStore:
                         if not isinstance(member,v.ValidatedAdvisory):
                             raise TypeError('AdapterResult requires ValidatedAdvisory records')
                         member = {'validated':member.data}
-                    line = (canonical(member)+'\n').encode()
+                    line = v.encode_json(member) + b'\n'
                     output.write(line)
                     checksum.update(line)
             self.ensure(source,tick)

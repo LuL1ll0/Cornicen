@@ -13,22 +13,26 @@ COUNT_QUERIES = {
 }
 
 
+def watch_filter(db, watch_ids):
+    folded = {watch_id.casefold() for watch_id in watch_ids}
+    params = tuple(row[0] for row in db.execute('SELECT DISTINCT watch_id FROM pairs')
+                   if row[0] is not None and row[0].casefold() in folded)
+    return ' AND watch_id IN (' + ','.join('?' for _ in params) + ')', params
+
+
 def report_counts(db, watches, entries, now, timezone, *, groups=None, watch_ids=None):
     """Apply the report filters and subtract active non-exploited accepts."""
     by_id = {watch.id.casefold(): watch for watch in watches}
     states = {(entry.watch.casefold(), entry.cve): accept.state(entry, by_id, now, timezone)
               for entry in entries}
+    clause, params = watch_filter(db, watch_ids) if watch_ids else ('', ())
     counts = dict.fromkeys((*REPORT_KEYS, 'not_affected'), 0)
     for group, (key, query) in COUNT_QUERIES.items():
         if groups and group not in groups:
             continue
-        params = ()
-        if watch_ids:
-            if group == 'dead-letters':
-                continue
-            query += ' AND watch_id IN (' + ','.join('?' for _ in watch_ids) + ')'
-            params = tuple(watch_ids)
-        rows = db.execute(query, params)
+        if watch_ids and group == 'dead-letters':
+            continue
+        rows = db.execute(query + clause, params)
         if group in ('not-affected', 'dead-letters'):
             counts[key] = rows.fetchone()[0]
             continue

@@ -153,8 +153,8 @@ until_version_change = true
 version = "1.25.3"
 ```
 
-CVE IDs are case-insensitive and stored uppercase. Watch IDs use
-`[A-Za-z0-9._-]{1,64}`. Each entry requires a nonempty reason (at most 200
+CVE IDs are case-insensitive, use ASCII digits, and are stored uppercase.
+Watch IDs use `[A-Za-z0-9._-]{1,64}`. Each entry requires a nonempty reason (at most 200
 characters after trimming) and at least one lapse condition. `until` accepts a
 TOML date or a quoted `YYYY-MM-DD`; it includes that entire date in the configured
 `timezone`. `until_version_change = true` requires `version`, which must exactly
@@ -166,8 +166,9 @@ file; duplicate watch IDs in pairs are compared without case.
 Only ordinary new-match or acceptance-lapsed rows are held. They remain pending
 in the outbox, with `accepted.held = true`, normal urgency and a due time rolled
 forward to the next digest on refresh. High EPSS does not break through: it is a
-probability, not evidence of exploitation. KEV or known exploitation always
-breaks through and the alert includes `Accepted: <reason> (until <date or version
+probability, not evidence of exploitation. A KEV listing or CISA SSVC Exploitation
+`active` on an affected match breaks through. The alert includes
+`Accepted: <reason> (until <date or version
 change>) — alerting anyway: KEV listed` (or `exploited`). Corrections, health
 messages and the baseline summary are never held. A held pair that clears sends
 no correction because it was never notified.

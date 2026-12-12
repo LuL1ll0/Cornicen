@@ -37,7 +37,8 @@ def _cve_ids_from_item(item):
 
 
 def _discord(text):
-    return re.sub(r'([\\`*_{}\[\]()<>~|])', r'\\\1', text)
+    text = re.sub(r'([\\`*_{}\[\]()<>~|])', r'\\\1', text)
+    return re.sub('(^|[\r\n])([ \t]*)(?=-?#)', r'\1\2\\', text)
 
 
 def _slack(text):

@@ -57,6 +57,9 @@ def record(value) -> list[str]:
         for key in keys:
             if key in parent and not isinstance(parent[key], str):
                 problems.append(path + '.' + key + ' must be a string')
+            elif (key in ('status', 'defaultStatus') and key in parent
+                    and parent[key] not in ('affected', 'unaffected', 'unknown')):
+                problems.append(path + '.' + key + ' must be affected, unaffected or unknown')
 
     for affected in objects(cna, 'affected', 'affected'):
         strings(affected, ('vendor', 'product', 'defaultStatus'), 'affected')

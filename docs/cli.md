@@ -28,12 +28,12 @@ cornicen watch check --file /config/draft.toml --strict --days 90
   watch list, configuration and alias files separately. Backups contain private
   inventory and should stay local.
 - `report [--watch WATCH_ID ...] [--group GROUP ...] [--format {text,jsonl}]`:
-  intersect the selected watches and groups. Repeat either filter to select
-  multiple values. Groups are `baseline-affected`, `baseline-exploited`, `open`,
-  `not-affected` and `dead-letters`, in that order. Add `--group unknown` to
+  intersect the selected watches and groups. Watch IDs match without regard to
+  case. Repeat either filter to select multiple values. Groups are
+  `baseline-affected`, `baseline-exploited`, `open`, `not-affected` and
+  `dead-letters`, in that order. Add `--group unknown` to
   list unknown applicability on current watches where the stored exploited flag
-  is clear. This opt-in group adds a best-effort reason to each row and matches
-  watch IDs without regard to case. Active accepts are listed with their
+  is clear. This opt-in group adds a best-effort reason to each row. Active accepts are listed with their
   annotation and counted separately from other unknown pairs.
   Watch filters exclude dead
   letters because those rows have no watch ID. Text (the default) keeps the
@@ -58,13 +58,13 @@ ADP scores are excluded. Missing title/score values, including old queued bodies
 show `unknown`; a valid score of 0.0 remains visible. Existing fields retain their
 order, and EOL remains the leading warning. Urgency and digest ordering do not change.
 
-- `explain CVE_ID --watch WATCH_ID` shows the current watch version/scheme,
+- `explain CVE_ID --watch WATCH_ID` shows the effective watch version/scheme,
   applicability, exploitation, evidence, confidence and alias-map version.
   If the current watch definitions or alias rules differ from what the daemon
   applied, it says so and labels the stored pair as applied state. If the
   database lacks either fingerprint, it prints `applied configuration unknown`.
   Identity misses exit 0;
-  unknown watches and unavailable retained records exit 1. Missing data is
+  unknown watches, unavailable retained records and an unreadable configured `versions_path` exit 1. Missing data is
   unknown, never a safe result.
 - `outbox list [--failed]` prints pending rows as JSON lines followed by
   `Pending rows: N`. Rows include ID, watch/CVE or operational component,
@@ -157,7 +157,9 @@ in text and omits the JSON key. Exit codes do not change.
 adds `accepted`: null or `{reason, until, version, state}`. Its text summary
 excludes active, non-exploited accepted pairs from affected/open counts and
 counts them as `Accepted (not alerting): N`. Exploited pairs remain counted and
-show their acceptance. With no accept entries, pair rows still have `accepted: null`;
+show their acceptance. "Exploited" here is the stored pair flag, which CISA SSVC
+Exploitation `active` does not set, so a pair that alerts for that reason alone
+is still counted as accepted. With no accept entries, pair rows still have `accepted: null`;
 dead-letter rows never have this field. If the watch list cannot load, pair rows
 omit it. The text summary keeps its legacy shape when there are no accept entries.
 JSONL rows and the optional final `versions_unconfirmed` object use schema version 1.

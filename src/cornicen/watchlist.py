@@ -374,7 +374,7 @@ def load_document_text(text: str):
             if unknown:
                 raise ValueError(FixedDiagnostic('unknown key'))
             cve, watch_id, reason = (_string(entry, key) for key in ('cve', 'watch', 'reason'))
-            if not re.fullmatch(r'CVE-\d{4}-\d{4,}', cve, re.IGNORECASE):
+            if not re.fullmatch(r'CVE-\d{4}-\d{4,}', cve, re.IGNORECASE | re.ASCII):
                 raise ValueError(FixedDiagnostic('malformed CVE ID'))
             if not re.fullmatch(r'[A-Za-z0-9._-]{1,64}', watch_id):
                 raise ValueError(FixedDiagnostic('malformed watch id'))

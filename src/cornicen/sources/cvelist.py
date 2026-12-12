@@ -33,7 +33,7 @@ from cornicen.fetch import Response
 from cornicen.model import FetchStatus, IngestResult, Origin
 from cornicen.scheduler import redact_tokens
 from cornicen.sources import CVE_ID, data_directory
-from cornicen.sources.cvelist_gap import AUDIT_RATE, DELTA_RATE, GapAudit
+from cornicen.sources.cvelist_gap import AUDIT_RATE, DELTA_RATE, GapAudit, next_link
 from cornicen.store import PROJECTION_REVISION, TransactionAborted, project_record
 
 RELEASES_URL = 'https://api.github.com/repos/CVEProject/cvelistV5/releases'
@@ -56,6 +56,9 @@ class _SnapshotZip(z.ZipFile):
         except OSError:
             raise z.BadZipFile('File is not a zip file') from None
         if end is None:
+            self.fp.seek(0)
+            if self.fp.read(4) in (z.stringFileHeader, z.stringEndArchive, z.stringEndArchive64):
+                raise EOFError('Truncated ZIP end record')
             raise z.BadZipFile('File is not a zip file')
         self._comment = end[z._ECD_COMMENT]
         self._central_size = end[z._ECD_SIZE]
@@ -74,6 +77,8 @@ class _SnapshotZip(z.ZipFile):
         offsets = array('Q', (entry.header_offset for entry in self._entries()))
         if not offsets and (end[z._ECD_ENTRIES_THIS_DISK] or end[z._ECD_ENTRIES_TOTAL]):
             raise z.BadZipFile('Missing ZIP central directory entries')
+        if len(self._comment) < end[z._ECD_COMMENT_SIZE]:
+            raise EOFError('Truncated ZIP')
         self._offsets = array('Q', sorted(offsets))
         if any(a == b for a, b in zip(self._offsets, self._offsets[1:])):
             raise z.BadZipFile('Overlapping ZIP member offsets')
@@ -166,6 +171,14 @@ class _Records(Sequence):
 
 
 _stamp = validate.release_stamp
+
+
+def _hourly_at_end_of_day(tag, assets):
+    if not tag.endswith('_at_end_of_day'):
+        return False
+    deltas = validate.release_assets(tag, assets)
+    return len(deltas) == 1 and validate.DELTA_ASSET.fullmatch(deltas[0]['name'])[2] != 'end_of_day'
+
 
 class _FetchStep:
     """Track the active request within one poll, and name a failed poll's step once."""
@@ -502,13 +515,14 @@ class CveListSource:
                 problems = validate.release(tag, release.get('assets'), release.get('published_at'), now)
                 if problems:
                     raise ValueError('; '.join(problems))
+                if _hourly_at_end_of_day(tag, release['assets']):
+                    continue
                 releases.append(release)
             entries_seen += len(page)
             if self.http.github_token is not None and entries_seen >= LISTING_RESULT_CAP:
                 break
-            match = re.search(r'<([^>]+)>;\s*rel="next"', response.headers.get('link', ''))
-            url = match[1] if match else None
-            exhausted = url is None
+            url = next_link(response.headers, response.url or url)
+            exhausted = url is None and entries_seen < LISTING_RESULT_CAP
             # Bootstrap needs only page one. Catch-up cannot assume release
             # tags are ordered across pages, even after an older day appears.
             if cursor is None:
@@ -649,20 +663,23 @@ class CveListSource:
             if snapshot and not records and not errors:
                 raise ValueError('Empty CVE snapshot')
             if (not snapshot and not records and not errors
-                    and self.store.get_meta('cvelist_nonempty_delta_day') == stamp.date().isoformat()):
+                    # Days apply in order, so a later mark doesn't clear this day's.
+                    and (self.store.get_meta('cvelist_nonempty_delta_day') or '') >= stamp.date().isoformat()):
                 errors.append('Empty cumulative delta after an earlier same-day delta had records')
             # The engine stores snapshot identity separately from delta coverage.
             cursor = release['tag_name']
             return IngestResult('cvelist', FetchStatus.PARTIAL if errors else FetchStatus.COMPLETE,
                                 origin, cursor, stamp, records=records, errors=tuple(errors),
                                 record_validation_errors=validation_errors,
-                                nonempty_delta_day=stamp.date() if not snapshot and records and not errors else None)
+                                nonempty_delta_day=stamp.date() if not snapshot and records else None)
         except (OSError, HTTPException, EOFError, ValueError, TypeError, KeyError, BadZipFile, RecursionError) as error:
             fetch.caught = type(error)
             errors.append(f'{type(error).__name__}: {error}')
-            status = FetchStatus.PARTIAL if records else FetchStatus.FAILED
+            status = (FetchStatus.PARTIAL if records or (path is not None and isinstance(error, EOFError))
+                      else FetchStatus.FAILED)
             return IngestResult('cvelist', status, origin, None, None,
-                                records=records, errors=tuple(errors))
+                                records=records, errors=tuple(errors),
+                                nonempty_delta_day=stamp.date() if not snapshot and records else None)
         finally:
             if path is not None:
                 path.unlink(missing_ok=True)
@@ -696,10 +713,13 @@ class CveListSource:
             cursor = row[0] if row else None
             if cursor and _stamp(cursor) > now + timedelta(hours=2):
                 raise ValueError('Persisted CVE cursor is more than 2 hours in the future')
-            cutoff = self.store.get_meta('cvelist_snapshot_cutoff')
             snapshot_complete = self.store.get_meta('cvelist_snapshot_complete')
-            if cursor is None and snapshot_complete and cutoff:
-                cursor = f'cve_{datetime.fromisoformat(cutoff):%Y-%m-%d}_0000Z'
+            if cursor is None and snapshot_complete:
+                cutoff = (row[1] if row else None) or self.store.get_meta('cvelist_snapshot_cutoff')
+                if cutoff:
+                    cursor = f'cve_{datetime.fromisoformat(cutoff):%Y-%m-%d}_0000Z'
+            # A snapshot covers up to midnight; the midnight tag can carry a later file.
+            applied = _stamp(cursor) - timedelta(seconds=not (row and row[0])) if cursor else None
             releases, listing_exhausted = self._listing(cursor, now, fetch)
             latest = max(releases, key=lambda r: _stamp(r['tag_name']))
             by_day = {}
@@ -707,7 +727,7 @@ class CveListSource:
                 by_day[_stamp(release['tag_name']).date()] = release
             reconcile = False
             waiting_for_eod = False
-            last_day = _stamp(latest['tag_name']).date()
+            last_day = max(_stamp(latest['tag_name']).date(), now.date() - timedelta(days=1))
             if cursor:
                 day = _stamp(cursor).date()
                 if cursor.endswith('_at_end_of_day'):
@@ -726,8 +746,11 @@ class CveListSource:
                                 problems = validate.release(tag, release.get('assets'), release.get('published_at'), now)
                                 if problems:
                                     raise ValueError('; '.join(problems))
-                                by_day[day] = release
-                            elif now < _stamp(tag) + timedelta(seconds=1) + EOD_PUBLICATION_GRACE:
+                                if not _hourly_at_end_of_day(tag, release['assets']):
+                                    by_day[day] = release
+                                    day += timedelta(days=1)
+                                    continue
+                            if now < _stamp(tag) + timedelta(seconds=1) + EOD_PUBLICATION_GRACE:
                                 # Catch up through yesterday's latest listed hour.
                                 waiting_for_eod = True
                                 last_day = day
@@ -774,7 +797,7 @@ class CveListSource:
                 chosen = [r for day, r in sorted(by_day.items()) if day == _stamp(snapshot_release['tag_name']).date()]
             else:
                 chosen = [r for day, r in sorted(by_day.items())
-                          if day <= last_day and _stamp(r['tag_name']) > _stamp(cursor)]
+                          if day <= last_day and _stamp(r['tag_name']) > applied]
 
             def delta_order(candidate):
                 return (validate.release_asset(candidate['tag_name'], candidate['assets'])[1],
@@ -794,7 +817,7 @@ class CveListSource:
                         continue
                     if candidate_order > order:
                         release, order = candidate, candidate_order
-                if cursor and not reconcile and _stamp(release['tag_name']) <= _stamp(cursor):
+                if cursor and not reconcile and _stamp(release['tag_name']) <= applied:
                     continue
                 result = self._archive(release, Origin.DELTA, now, fetch)
                 if fetch.caught is not None:
