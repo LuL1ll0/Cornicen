@@ -24,7 +24,7 @@ def _error(message):
 
 def source_id(value):
     if (not isinstance(value, str) or not value.strip() or '|' in value or
-            any(unicodedata.category(c) == 'Cc' for c in value)):
+            any(unicodedata.category(c) == 'Cc' or 0xD800 <= ord(c) <= 0xDFFF for c in value)):
         raise _error('invalid advisory source ID')
     return value
 
@@ -322,6 +322,14 @@ def validate_advisory(raw, *, source, observed_at, input_path='', date_fields=No
     return ValidatedAdvisory(data, _token=_VALIDATED)
 
 
+def encode_json(value):
+    """Canonical JSON bytes. Text with a lone surrogate is escaped, not refused."""
+    try:
+        return json.dumps(value, sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode()
+    except UnicodeEncodeError:
+        return json.dumps(value, sort_keys=True, separators=(',', ':')).encode()
+
+
 def validate_members(members, *, source, observed_at, input_path='', date_fields=None):
     result = AdapterResult(None)
 
@@ -337,7 +345,7 @@ def validate_members(members, *, source, observed_at, input_path='', date_fields
                     from cornicen.adapterstore import safe_detail
                     reason = safe_detail(error)
                 except ValueError:
-                    key = '@invalid:' + sha256(json.dumps(raw, sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode()).hexdigest()
+                    key = '@invalid:' + sha256(encode_json(raw)).hexdigest()
                     reason = 'invalid id'
                 result.quarantine.append(key)
                 result.quarantine_reasons[key] = reason

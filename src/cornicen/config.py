@@ -198,7 +198,8 @@ def load_config(path: Path, env: Mapping[str, str]) -> Config:
     ntfy_url = string("ntfy_url", "https://ntfy.sh")
     try:
         url = urlsplit(ntfy_url)
-        valid_url = (url.scheme in {"http", "https"} and bool(url.hostname)
+        port = url.port
+        valid_url = (url.scheme in {"http", "https"} and bool(url.hostname) and port != 0
                      and url.username is None and url.password is None
                      and '?' not in ntfy_url and '#' not in ntfy_url
                      and not any(char.isspace() for char in ntfy_url)

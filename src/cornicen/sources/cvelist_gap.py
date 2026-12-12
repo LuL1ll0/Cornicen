@@ -399,7 +399,7 @@ _LINK = re.compile(r'[ \t]*<([^<>]*)>[ \t]*')
 _PARAM = re.compile(rf';[ \t]*({_TOKEN})(?:[ \t]*=[ \t]*({_TOKEN}|"(?:[^"\\\r\n]|\\[^\r\n])*"))?[ \t]*')
 
 
-def _next_page(headers, url, page):
+def next_link(headers, url):
     value = headers.get('link', '')
     target = None
     pos = 0
@@ -411,7 +411,7 @@ def _next_page(headers, url, page):
             continue
         link = _LINK.match(value, pos)
         if not link:
-            raise _Pause('pagination')
+            raise ValueError('pagination')
         pos = link.end()
         params = {}
         while param := _PARAM.match(value, pos):
@@ -421,13 +421,22 @@ def _next_page(headers, url, page):
             params.setdefault(name.lower(), arg or '')
             pos = param.end()
         if pos < len(value) and value[pos] != ',':
-            raise _Pause('pagination')
+            raise ValueError('pagination')
         if 'next' in params.get('rel', '').lower().split():
             if target is not None or 'anchor' in params:
-                raise _Pause('pagination')
-            target = urlsplit(urljoin(url, link[1]))
+                raise ValueError('pagination')
+            target = link[1]
+    return urljoin(url, target) if target is not None else None
+
+
+def _next_page(headers, url, page):
+    try:
+        target = next_link(headers, url)
+    except ValueError:
+        raise _Pause('pagination') from None
     if target is None:
         return False
+    target = urlsplit(target)
     origin = urlsplit(url)
     query = parse_qs(target.query, keep_blank_values=True)
     original = parse_qs(origin.query, keep_blank_values=True)
@@ -652,10 +661,14 @@ class _Job:
         tip = self.state.get('tip')
         paths = self.state.get('paths')
         if tip is None:
-            commits, _ = self._api('?' + urlencode(dict(sha='main', until=_utc(end), per_page=1)))
-            if not isinstance(commits, list) or len(commits) != 1:
-                raise _Pause('commit proof')
-            tip, stamp = _commit_identity(commits[0])
+            # GitHub's inclusive filter may return the next day's midnight.
+            for until in (end, end - timedelta(seconds=1)):
+                commits, _ = self._api('?' + urlencode(dict(sha='main', until=_utc(until), per_page=1)))
+                if not isinstance(commits, list) or len(commits) != 1:
+                    raise _Pause('commit proof')
+                tip, stamp = _commit_identity(commits[0])
+                if stamp != end:
+                    break
             if stamp >= end:
                 raise _Pause('commit proof')
             if stamp < start:

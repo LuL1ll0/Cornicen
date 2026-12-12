@@ -229,8 +229,10 @@ def normalise(document, *, path, directory_url, policy=MICROSOFT):
                 raise ValueError('invalid CSAF text')
             facet = dict(title=title, ids=ids,
                          products=[dict(id=pid, name=products[pid]['name']) for pid in products if pid in refs], evidence=evidence)
-            cve = vulnerability.get('cve')
-            if isinstance(cve, str) and re.fullmatch(r'CVE-[0-9]{4}-[0-9]{4,}', cve):
+            if 'cve' in vulnerability:
+                cve = vulnerability['cve']
+                if not isinstance(cve, str) or not re.fullmatch(r'CVE-[0-9]{4}-[0-9]{4,}', cve):
+                    raise ValueError('invalid CSAF document')
                 facet['cve'] = cve
                 if cve not in cves:
                     cves.append(cve)

@@ -50,7 +50,7 @@ class EpssSource:
                     raise ValueError('Missing EPSS metadata')
                 fields = dict(field.split(':', 1) for field in metadata[1:].split(','))
                 stamp = datetime.fromisoformat(fields['score_date'].replace('Z', '+00:00'))
-                score_date = stamp.date()
+                score_date = stamp.astimezone(timezone.utc).date() if stamp.tzinfo else stamp.date()
                 previous = self.store.connection.execute(
                     "SELECT value FROM cursors WHERE source='epss'").fetchone()
                 reader = csv.reader(lines, strict=True)
@@ -76,7 +76,8 @@ class EpssSource:
             return [IngestResult('epss', FetchStatus.COMPLETE, Origin.SCORES,
                                  score_date.isoformat(), datetime.combine(score_date, time(), timezone.utc),
                                  epss=scores, epss_date=score_date)]
-        except (OSError, HTTPException, EOFError, ValueError, TypeError, KeyError, csv.Error, zlib.error) as error:
+        except (OSError, HTTPException, EOFError, ValueError, TypeError, KeyError, OverflowError,
+                csv.Error, zlib.error) as error:
             return [IngestResult('epss', FetchStatus.FAILED, Origin.SCORES, None, None,
                                  errors=(f'{type(error).__name__}: {error}',))]
         finally:

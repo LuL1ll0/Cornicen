@@ -264,9 +264,10 @@ class DebianOsv:
         """Return one raw record, or None for a conflicting projection."""
         if any(r[2] for r in rows):
             return None
-        if all(r[1] == rows[0][1] for r in rows):
-            return json.loads(rows[0][1])
-        records = [json.loads(r[1]) for r in rows]
+        copies = dict.fromkeys(r[1] for r in rows)
+        if len(copies) == 1:
+            return json.loads(next(iter(copies)))
+        records = [json.loads(raw) for raw in copies]
         common = None
         scopes = set()
         for raw in records:

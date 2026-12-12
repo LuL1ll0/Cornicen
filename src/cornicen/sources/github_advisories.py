@@ -210,11 +210,13 @@ class GitHubAdvisories:
                 raise ResponseFailure(response)
             try:
                 page = decode_json(response.body)
-                if not isinstance(page, list) or any(not isinstance(m, dict) for m in page):
+                if not isinstance(page, list) or page and not any(isinstance(m, dict) for m in page):
                     raise ValueError()
             except (ValueError, TypeError):
                 raise ResponseFailure(response) from None
-            mapped = [normalise(m, repository, observed_at=self.tick) for m in page]
+            mapped = [normalise(m, repository, observed_at=self.tick) if isinstance(m, dict)
+                      else dict(id=None, mapping_error='invalid advisory',
+                                ghsa_digest=digest(m)) for m in page]
             members.extend(mapped)
             topology.append([m['id'] for m in mapped])
             self.pages_seen = max(self.pages_seen, len(topology))

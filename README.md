@@ -15,7 +15,7 @@ Cornicen is for homelabs and small networks. You tell it what you run. It watche
   Email uses the ntfy server’s own forwarding; Cornicen stores no mail credentials.
 - **Silent first run.** The first bootstrap records what already matches and sends one summary; after that you hear only about changes.
 
-**Status:** version 0.17.3, pre-1.0 and maintained. Changes land on `main`; the version is in `pyproject.toml`.
+**Status:** version 0.17.4, pre-1.0 and maintained. Changes land on `main`; the version is in `pyproject.toml`.
 
 ## Contents
 
@@ -53,6 +53,9 @@ Advisory (ExampleCNA) for CVE-2026-4321: https://vendor.example/security/2026-01
 ```
 
 Anything listed in CISA's Known Exploited Vulnerabilities catalog (KEV), affected with CISA SSVC Exploitation `active`, or affected with an EPSS score at or above the threshold (10% by default), goes out at once. Everything else waits for one daily digest, most severe first. Unknowns are shown as unknown: "KEV: not listed" means not listed, not "not exploited".
+
+An [accept entry](docs/watch-lists.md#accept-entries) can hold a new match
+despite high EPSS, but KEV and confirmed exploitation break through.
 
 Some matches can't be decided: the CNA's versions don't compare under your
 scheme, only the product name matched, or a vendor advisory lists no versions.
