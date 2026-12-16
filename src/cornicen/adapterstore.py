@@ -14,6 +14,7 @@ from contextlib import nullcontext
 from datetime import datetime, timedelta, timezone
 from hashlib import sha256
 import json
+import logging
 import math
 import re
 from pathlib import Path
@@ -28,6 +29,8 @@ from cornicen.diagnostics import FixedDiagnostic
 _INTERNAL_REASONS = frozenset(('PARTIAL', 'FAILED', '304 without cached body',
     'unreadable staged container', 'container digest mismatch', 'unenumerated'))
 _INVALID_RETENTION = FixedDiagnostic('invalid retention summary')
+_DEBIAN_UNCONFIRMED = 'debian:unconfirmed'
+_DEBIAN_UNCONFIRMED_DETAIL = 'result not confirmed'
 
 
 def safe_detail(error):
@@ -837,6 +840,9 @@ class AdapterStore:
                             (source,resource,attempts,stamp(deadline),detail))
             if rate_limited:
                 self.store.set_meta(source + ':rate_hold_until', canonical(stamp(deadline)))
+            if source == 'debian' and resource == '@dispatch':
+                # A failure before the attempt was recorded still owes a health verdict.
+                self.store.set_meta(_DEBIAN_UNCONFIRMED, 'true')
         return wait
 
     def gap(self,source,tick,reason):
@@ -973,13 +979,34 @@ class AdapterStore:
                 self.db.execute('INSERT OR IGNORE INTO health VALUES (?,?,?,?)',
                                 (source,'unhealthy' if bad else 'healthy',tick,bad[0]['detail'] if bad else 'healthy'))
 
-    def finish_cycle(self,source,tick,*,export=False,on_health=None):
+    def settle_debian(self,tick,*,export=False,on_health=None):
+        """Publish interrupted work before the next effective Debian poll."""
+        if self.store.get_meta(_DEBIAN_UNCONFIRMED) is not None:
+            with self.store.transaction():
+                self.db.execute("DELETE FROM meta WHERE k='debian:last_attempt'")
+                self.finish_cycle('debian',tick,export=export,on_health=on_health)
+
+    def try_settle_debian(self,tick,*,export=False,on_health=None):
+        """Settle Debian; report a failure in the log and return False."""
+        try:
+            self.settle_debian(tick,export=export,on_health=on_health)
+            return True
+        except Exception as error:
+            logging.getLogger(__name__).warning('Debian health settlement failed (%s)', safe_detail(error))
+            return False
+
+    def finish_cycle(self,source,tick,*,export=False,on_health=None,confirmed=False):
         """Finalize dimensions and queue a transition; callers release outbox last.
 
         Called only for effective adapters. The dispatch gate enforces R1/R7.
         """
+        unconfirmed = (source == 'debian' and not confirmed
+                       and self.store.get_meta(_DEBIAN_UNCONFIRMED) is not None)
+        if unconfirmed:
+            self.dimension(source,'completeness','unhealthy',tick,_DEBIAN_UNCONFIRMED_DETAIL)
         if self._independent(source):
-            self._independent_completeness(source,tick)
+            if not unconfirmed:
+                self._independent_completeness(source,tick)
             with self.store.transaction():
                 self._complete_baseline(source,tick)
         rows=dict(self.db.execute('SELECT dimension,state FROM source_health WHERE source=?',(source,)))
@@ -999,8 +1026,11 @@ class AdapterStore:
         rows=self.db.execute('SELECT dimension,state FROM source_health WHERE source=?',(source,)).fetchall()
         bad=[r['dimension']+': '+r['state'] for r in rows if r['state'] not in ('healthy','n/a')]
         state='unhealthy' if bad else 'healthy'
-        detail='; '.join(bad) if bad else 'All applicable dimensions healthy'
+        detail=(_DEBIAN_UNCONFIRMED_DETAIL if unconfirmed else
+                '; '.join(bad) if bad else 'All applicable dimensions healthy')
         with self.store.transaction():
+            if source == 'debian' and confirmed:
+                self.db.execute('DELETE FROM meta WHERE k=?',(_DEBIAN_UNCONFIRMED,))
             if on_health:
                 on_health(source,state,detail)
                 return
@@ -1027,10 +1057,20 @@ class AdapterStore:
                 with self.store.transaction():
                     self.db.execute('DELETE FROM health WHERE source=?',(source,))
                 continue
-            effective.append((source,entry))
+            export=getattr(entry,'export',False)
+            if source == 'debian':
+                if not self.try_settle_debian(tick,export=export,on_health=on_health):
+                    outcomes[source]='FAILED'
+                    continue
+            else:
+                effective.append((source,entry))
             self.restore_health(source,tick)
-            if source not in factories: continue
-            options=dict(export=getattr(entry,'export',False),
+            if source not in factories:
+                if source == 'debian':
+                    self.finish_cycle(source,tick,export=export,on_health=on_health)
+                continue
+            confirmed=False
+            options=dict(export=export,
                          last_modified_validated=getattr(entry,'last_modified_validated',False))
             try:
                 if getattr(entry,'independent',False):
@@ -1048,6 +1088,7 @@ class AdapterStore:
                         with self.store.transaction():
                             self.db.execute("DELETE FROM adapter_retries WHERE source=? AND resource='@dispatch'",(source,))
                 outcomes[source]=self.process(source,resources,tick,**options)
+                confirmed=bool(resources)
                 if source not in ('debian', 'synology') or not getattr(adapter, 'skipped', False):
                     with self.store.transaction():
                         self.db.execute("DELETE FROM adapter_retries WHERE source=? AND resource='@dispatch'",(source,))
@@ -1073,6 +1114,13 @@ class AdapterStore:
                 self.dimension(source,'completeness','unhealthy',tick,detail)
                 self._defaults(source,tick,options['export'])
                 outcomes[source]='FAILED'
+                confirmed=True
+            if source == 'debian':
+                try:
+                    self.finish_cycle(source,tick,export=export,on_health=on_health,confirmed=confirmed)
+                except Exception as error:
+                    logging.getLogger(__name__).warning('Debian health commit failed (%s)', safe_detail(error))
+                    outcomes[source]='FAILED'
         for source,entry in effective:
             self.finish_cycle(source,tick,export=getattr(entry,'export',False),on_health=on_health)
         return outcomes

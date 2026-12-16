@@ -85,7 +85,8 @@ scheme   = "opaque"                 # equality only
 The optional versions file supplies installed versions at startup. A change in
 the effective version re-matches exactly like a hand edit of the watch list's
 `version`. Cornicen treats a bad versions file as a bad watch list and refuses
-to start. On watch-list reload, Cornicen applies the entries it read at startup.
+to start. The first cycle checks for a watch-list save after the startup read.
+On watch-list reload, Cornicen applies the versions entries it read at startup.
 If an installed version no longer fits its watch, Cornicen rejects the reload
 and keeps the last applied list.
 

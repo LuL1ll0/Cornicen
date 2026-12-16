@@ -73,6 +73,7 @@ class DebianState:
     def attempt(self, tick):
         with self.store.transaction():
             self._put('last_attempt', tick)
+            self._put('unconfirmed', True)
 
     def due(self, now):
         retries = self.db.execute("""SELECT next_attempt_at FROM adapter_retries
@@ -82,9 +83,7 @@ class DebianState:
         last = self.meta('last_attempt')
         if last is None:
             return True
-        manifest = self.db.execute("SELECT digest,fetched_at FROM manifests WHERE source='debian' AND resource=?", (RESOURCE,)).fetchone()
-        finished = manifest and manifest['digest'] and instant(manifest['fetched_at']) >= instant(last)
-        return not finished or now-instant(last) >= timedelta(days=1)
+        return now-instant(last) >= timedelta(hours=23)
 
     def pinned(self):
         return self.store.get_meta('baseline_pinned:debian:' + RESOURCE) is not None
@@ -98,9 +97,10 @@ class DebianState:
 
 
 class DebianOsv:
-    def __init__(self, http, state, clock, *, data_dir):
+    def __init__(self, http, state, clock, *, data_dir, exports=None):
         self.http, self.state, self.clock = http, state, clock
         self.data_dir = Path(data_dir)
+        self.exports = exports
         self.ecosystems = []
         self.skipped = False
 
@@ -228,6 +228,8 @@ class DebianOsv:
         try:
             ecosystems = parse_discovery(response.body)
         except ValueError:
+            return None, [], [], self._row(status=200, invalid_envelope=True)
+        if self.exports is not None and tuple(ecosystems) != tuple(self.exports):
             return None, [], [], self._row(status=200, invalid_envelope=True)
         self.ecosystems = ecosystems
         with self.state.store.transaction():

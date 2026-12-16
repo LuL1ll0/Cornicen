@@ -9,6 +9,7 @@ Unittest exits 0 on success and 1 on test failure.
 
 from contextlib import redirect_stderr, redirect_stdout
 from datetime import datetime
+import gc
 import hashlib
 import io
 import json
@@ -268,7 +269,10 @@ class UnknownPrivacyTests(unittest.TestCase):
                 install.ingest(record(1, entry(defaultStatus='unknown')))
             return opener.texts, notifications, stdout.getvalue(), stderr.getvalue()
 
+        # A store left by an earlier test and collected on a worker thread prints a warning.
+        gc.collect()
         sent, envelopes, out, err = cycle(False)
+        gc.collect()
         control, _, control_out, control_err = cycle(True)
         self.assertEqual((out, err), (control_out, control_err))
         base, = control

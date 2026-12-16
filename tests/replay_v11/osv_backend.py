@@ -17,7 +17,7 @@ import zipfile
 
 from cornicen.adapters import REGISTRY
 from cornicen.fetch import Http
-from cornicen.adapterstore import canonical, instant
+from cornicen.adapterstore import canonical, instant, stamp
 from cornicen.sources.osv_debian import BASE, DISCOVERY, HOST, RESOURCE
 from tests.replay_v11.fixture_adapter import ValidationBackend
 
@@ -92,9 +92,14 @@ class DebianBackend(ValidationBackend):
 
     def start_engine(self):
         previous = self.engine
-        if previous is not None and previous.store is not self.store: previous.store._finalizer.detach()
+        reopened = previous is not None and previous.store is not self.store
+        if reopened:
+            previous.store._finalizer.detach()
         super().start_engine()
         self.engine.config.adapters['debian'] = True
+        if reopened:
+            self.persistence.settle_debian(stamp(self.clock()), export=self.registry['debian'].export,
+                                           on_health=self.engine._health)
 
     def seed(self, seed, tick):
         super().seed(seed, tick)
@@ -123,8 +128,14 @@ class DebianBackend(ValidationBackend):
             for ingest in self.ingests:
                 with self.store.transaction(): self.engine._ingest(ingest)
                 self.server.call_order.append((row['t'], 'ingest'))
-            classification = self.engine.dispatch_adapters(registry=self.registry,
-                factories=production_factories(self.engine, http_factory=self.server.http))
+            factories = production_factories(self.engine, http_factory=self.server.http)
+
+            def debian():
+                adapter = factories['debian']()
+                adapter.exports = None
+                return adapter
+
+            classification = self.engine.dispatch_adapters(registry=self.registry, factories={'debian': debian})
             self.engine._flush()
             self.ingests.clear()
             self.observed = {'classification': classification}

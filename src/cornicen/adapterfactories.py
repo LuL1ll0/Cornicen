@@ -41,7 +41,7 @@ def production_factories(engine, *, http_factory=None):
             config.user_agent, config.user_agent_overrides,
             data_dir=Path(config.db_path).parent, download_budgets=config.download_budgets)
         return DebianOsv(http, DebianState(engine.store), engine._now,
-                         data_dir=Path(config.db_path).parent)
+                         data_dir=Path(config.db_path).parent, exports=('Debian',))
     def synology():
         from cornicen.sources.synology_rss import SynologyRss, SynologyState
         config = engine.config

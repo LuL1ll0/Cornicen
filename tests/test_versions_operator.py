@@ -592,6 +592,13 @@ class VersionsOperatorTests(unittest.TestCase):
         expected['release']['user_agent'] = expected['release']['user_agent'].replace(
             'Cornicen/0.12.0 ', f'Cornicen/{version} ', 1)
         self.assertEqual(actual.keys(), expected.keys())
+        # Lookup indexes added after the capture. Every other schema entry must still match.
+        added = {'advisory_evidence_package', 'advisory_history_identity',
+                 'affected_latches_record', 'identity_redirects_new'}
+        schema = actual['store']['schema']
+        self.assertEqual({row[1] for row in schema if row[0] == 'index'}
+                         - {row[1] for row in expected['store']['schema']}, added)
+        actual['store']['schema'] = [row for row in schema if row[0] != 'index' or row[1] not in added]
         for name in expected:
             with self.subTest(scenario=name):
                 self.assertEqual(actual[name], expected[name])

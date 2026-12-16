@@ -70,7 +70,7 @@ from member metadata; full digest bodies retain item keys after subtracting only
 including deleted allocations. A digest reduced to one cohort member retains
 that member’s envelope identity and reasons, as in the plain run.
 
-Public `advisory.route` observations cover evaluation, revalidation, body
+Public `advisory_verdict.route` observations cover evaluation, revalidation, body
 building, reload and `cli.explain`; each site must be observed for the injected cohort.
 The plain run skips evaluation/reload route calls when the emptiness probe finds no adapter data.
 Any advisory-side resolver, metadata, fix or body call for a cohort watch fails.

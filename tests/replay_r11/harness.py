@@ -204,13 +204,15 @@ def run(path, variant=None, *, reference=False, explain=False):
         return observed
 
     if not reference:
-        from cornicen import advisory
-        route = getattr(advisory, 'route', None)
-        if not callable(route):
-            # Keep collecting observable old-logic regressions, but this missing
-            # public seam is itself an explicit failing assertion, never a skip.
-            audit['missing'].append('advisory.route')
-        else:
+        from cornicen import advisory, advisory_verdict
+        def observe_route(module, label):
+            route = getattr(module, 'route', None)
+            if not callable(route):
+                # Keep collecting observable old-logic regressions, but this missing
+                # public seam is itself an explicit failing assertion, never a skip.
+                audit['missing'].append(label)
+                return
+
             def observed_route(db, identity, watch, *args, **kwargs):
                 decision = route(db, identity, watch, *args, **kwargs)
                 sites = [f.function for f in inspect.stack()
@@ -219,10 +221,18 @@ def run(path, variant=None, *, reference=False, explain=False):
                 routes.append(item)
                 audit['routes'].append(item)
                 return decision
-            hooks.enter_context(patch.object(advisory, 'route', observed_route))
+            hooks.enter_context(patch.object(module, 'route', observed_route))
+
+        # The engine and explain route through the indexed lookup. Watching the
+        # original too keeps a partial fallback visible.
+        observe_route(advisory_verdict, 'advisory_verdict.route')
+        observe_route(advisory, 'advisory.route')
         for name in ('resolve', 'metadata', 'fix_for'):
             original = required(advisory, name)
             hooks.enter_context(patch.object(advisory, name, observe_side(original, 'advisory.' + name)))
+        for name in ('metadata', 'debian_verdict'):
+            original = required(advisory_verdict, name)
+            hooks.enter_context(patch.object(advisory_verdict, name, observe_side(original, 'advisory_verdict.' + name)))
         # Include future advisory body builders rather than silently ignoring one.
         for name, original in inspect.getmembers(advisory, inspect.isfunction):
             if 'body' in name:

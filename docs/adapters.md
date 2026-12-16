@@ -130,44 +130,44 @@ approval remain required before gate C can be met.
 
 ## Debian via OSV
 
-Debian (OSV) is off in v0.9.0: gate D is **not met**. The production
+Debian (OSV) is off: gate D is **not met**. The production
 registry's publication clock remains unvalidated, so freshness is unknown
 until gate D establishes the export's publication semantics. An individual
 OSV query sample cannot satisfy that gate.
 
-When enabled, the adapter downloads the whole Debian OSV export once a day
-(about 81.5 MB), whatever the watch list. The bucket operator sees your
-IP address and an interest in Debian. Requests carry Cornicen's User-Agent,
-which includes its version and the repository URL. No package, watched version
-or CVE ID is sent, and there is no query fallback. Discovery reads `ecosystems.txt` and
-fetches every listed `Debian` or `Debian:` ecosystem's `all.zip`, including
-unwatched releases. Requests are unconditional; durable retry deadlines take
-precedence over the daily cadence after failures.
+When enabled, the adapter polls 23 hours after its last attempt. A saved retry
+deadline takes precedence. Completeness becomes unhealthy at 24 hours
+without a complete export. If a cycle stalls across that boundary, an unhealthy
+notice and a recovery can follow.
 
-Archives stream through an on-disk merge index. Identical copies deduplicate;
-disjoint release projections merge only when their common fields and revision
-agree. Conflicts retain prior evidence and hold the cursor; recovery requires
-two coherent complete passes in the same cycle. Missing members, ecosystems
-or copies never imply withdrawal. `cornicen adapter rebaseline debian`
-acknowledges missing coverage; a following poll can publish the remaining
-projection. Withdrawals explicitly retract only that record's evidence.
+The adapter downloads the whole Debian OSV export, whatever the watch list.
+The bucket operator sees your IP address and an interest in Debian. Requests
+carry Cornicen's User-Agent, which includes its version and the repository URL.
+The adapter sends no package, watched version or CVE ID. It makes unconditional
+requests and has no query fallback.
 
-OSV watches use exact ecosystem/source-package selectors and Debian ordering:
+Discovery reads `ecosystems.txt`. The Debian portion must list a single export
+named `Debian`. If it lists any other set, the poll fails without fetching an
+archive. The adapter keeps prior evidence and uses its usual retry.
 
-```toml
-[[watch]]
-id = "sample"
-name = "Sample package"
-match = ["examplecorp:widget"]
-version = "93.0.11-1~deb12u1"
-scheme = "debian"
-osv = [{ecosystem = "Debian:12", package = "examplessl"}]
-```
+After a crash during a poll, Cornicen marks the result unconfirmed and the
+feed unhealthy. It polls again as soon as any saved retry allows. A completed
+poll commits the verdict and any notice together with confirmation.
 
-These invented names illustrate the syntax. A DSA listing several CVEs with
-shared ranges supplies advisory-level evidence; it does not establish which
-listed CVE affects a watch. Distribution backports remain scoped to their
-OSV ecosystem/package. Gate D stays unmet pending discovery, full archives,
+A withdrawn record may also list a source repository with no package. That entry is
+ignored. An active record with one is refused and its earlier evidence stays. The archive streams through an on-disk merge index. A missing member never
+implies withdrawal. `cornicen adapter rebaseline debian` acknowledges missing
+coverage. An explicit withdrawal retracts that source record's evidence.
+
+Use separate upstream and Debian package watches with separate IDs. Keep
+`osv` off the upstream watch because a Debian fix could silence its match.
+The Lantern example shows both watch entries and what they share.
+[Separate Debian watches](watch-lists.md#separate-debian-watches)
+
+A DSA listing several CVEs supplies advisory-level evidence. Its membership
+entries read unknown for a watched package unless Debian has a per-CVE answer
+for that exact ecosystem and source package. Backports stay scoped to that
+selector. Gate D stays unmet pending discovery, full archives,
 inventories, duplicate/projection checks across two generations and a proven
 publication clock.
 
