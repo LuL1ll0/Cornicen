@@ -15,7 +15,7 @@ Cornicen is for homelabs and small networks. You tell it what you run. It watche
   Email uses the ntfy server’s own forwarding; Cornicen stores no mail credentials.
 - **Silent first run.** The first bootstrap records what already matches and sends one summary; after that you hear only about changes.
 
-**Status:** version 0.17.4, pre-1.0 and maintained. Changes land on `main`; the version is in `pyproject.toml`.
+**Status:** version 0.18.0, pre-1.0 and maintained. Changes land on `main`; the version is in `pyproject.toml`.
 
 ## Contents
 
@@ -235,7 +235,7 @@ When the GitHub advisories adapter is enabled (not in this release: gate G is un
 enabled = false
 ```
 
-When the Debian adapter is enabled (not in this release: gate D is unmet), it downloads the whole Debian OSV export once a day (about 81.5 MB) whatever the watch list, so the bucket's operator sees your IP address and an interest in Debian. Requests carry Cornicen's User-Agent, which includes its version and the repository URL.
+When the Debian adapter is enabled (not in this release: gate D is unmet), it downloads the whole Debian OSV export every 23 hours in normal operation (about 92 MB in December 2026) whatever the watch list, so the bucket's operator sees your IP address and an interest in Debian. Requests carry Cornicen's User-Agent, which includes its version and the repository URL.
 
 ## Getting help
 

@@ -106,12 +106,15 @@ def safe_message(error, token=None, *tokens):
     return message[:300] or 'Exception details withheld'
 
 
+_STAMP_UNSET = object()
+
+
 class Scheduler:
     intervals = {'cvelist': timedelta(hours=1), 'kev': timedelta(hours=6),
                  'epss': timedelta(days=1)}
 
     def __init__(self, engine, sources, clock=None, output=print, monotonic=None, *,
-                 versions: ParsedVersions | None = None):
+                 versions: ParsedVersions | None = None, watch_stamp=_STAMP_UNSET):
         self.versions = versions
         self.declared_watches = engine.watches if versions is not None else ()
         self.engine, self.sources = engine, sources
@@ -132,7 +135,7 @@ class Scheduler:
         delay = self._epss_current_date_delay(self.clock())
         if delay is not None:
             self.next_poll['epss'] = self.monotonic() + delay
-        self.watch_stamp = self._stamp()
+        self.watch_stamp = self._stamp() if watch_stamp is _STAMP_UNSET else watch_stamp
         self._watch_verdict_pending = False
         self.component = 'scheduler'
         self._watch_apply_failed = False
@@ -571,12 +574,27 @@ class Scheduler:
                                                   inventory)
         self.output(json.dumps(entry, sort_keys=True))
 
+    def _settle_debian(self):
+        from pathlib import Path
+        from cornicen.adapters import REGISTRY
+        from cornicen.adapterstore import AdapterStore, stamp
+
+        entry = REGISTRY['debian']
+        if entry.effective(self.engine.config.adapters.get('debian', False)):
+            persistence = AdapterStore(self.engine.store, Path(self.engine.config.db_path).parent)
+            # Debian settles again in its own turn. Nothing is sent before the first reload.
+            persistence.try_settle_debian(stamp(self.clock()), export=entry.export, on_health=self.engine._health)
+
     def run(self):
         previous = signal.signal(signal.SIGTERM, lambda *_: self.stop.set())
+        startup = True
         try:
             while not self.stop.is_set():
                 started = self.monotonic()
                 try:
+                    if startup:
+                        startup = False
+                        self._settle_debian()
                     self.tick()
                 except Exception as error:
                     self._failed_cycle(error)

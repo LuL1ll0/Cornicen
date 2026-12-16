@@ -120,7 +120,10 @@ is valid.
 The daemon reads the versions file at startup. Restart it to apply edits.
 Removing an entry restores that watch's declared version at the next start.
 Removing `versions_path` restores all declared versions at the next start.
-When the watch list reloads, the daemon applies the entries it read at startup.
+The daemon checks for watch-list changes on the first cycle, including a save
+after the startup read. An invalid save is reported and the loaded list stays
+in use. When the watch list reloads, the daemon applies the versions entries it
+read at startup.
 It ignores an entry naming no declared watch until the watch list includes it.
 
 A bad versions file refuses the start before Cornicen opens the database.
@@ -352,6 +355,42 @@ Use `scheme = "debian"` for Debian packages. With an OSV selector, a Debian
 version such as `93.0.11-1~deb12u1` is a literal version. At most 20 selectors
 are allowed; duplicate selectors are rejected. Ecosystems and packages retain
 their spelling and case. Raspberry Pi OS means Debian base coverage only.
+
+### Separate Debian watches
+
+Give the Debian package its own watch ID. Keep `osv` off the upstream watch.
+A Debian fix could otherwise silence an upstream match. A CVE record that
+names the Debian package can also match the Debian watch.
+
+```toml
+[[watch]]
+id = "lantern"
+name = "Lantern"
+match = ["invented:lantern"]
+version = "7.2"
+scheme = "dotted"
+
+[[watch]]
+id = "lantern-debian"
+name = "Lantern (Debian package)"
+match = ["debian:examplessl"]
+version = "7.2-1+deb13u1"
+scheme = "debian"
+osv = [{ecosystem = "Debian:13", package = "examplessl"}]
+```
+
+A single CVE can alert on both watches. An upstream false alarm needs its own
+accept entry.
+
+- Both watches share the daily digest. A send failure retries the whole digest.
+  ntfy delivers the whole digest. A Discord webhook can cut it off and still
+  mark every item sent.
+- Both watches share the cycle. An urgent alert can wait for the Debian
+  download to finish. An error while judging a Debian item can also hold up
+  the cycle's other work.
+- A Debian watch can keep an old rejected CVE record in the database longer.
+  If CISA adds that CVE to KEV later, the upstream watch sees the retained
+  rejection and skips the unknown alert.
 
 ## Reviewing imported package watches
 

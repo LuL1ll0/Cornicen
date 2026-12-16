@@ -23,7 +23,7 @@ EXCEPTIONS = (
     'RemoteDisconnected', 'HTTPException', 'InvalidURL', 'SSLCertVerificationError',
 )
 # Words whose source literal is gone; frozen fixtures still pin the full list.
-RETIRED = (r'^>]+)>;\s*rel="next',)
+RETIRED = (r'^>]+)>;\s*rel="next', 'digest,fetched_at')
 FIXED_PROTOCOL_LITERALS = {
     'render.py': frozenset(('CISA required action: ', 'requiredAction',
                             'CISA forensic triage: ', 'forensicTriage')),
@@ -31,13 +31,34 @@ FIXED_PROTOCOL_LITERALS = {
 # Part A's structured status, reload and explain values have their own
 # provenance. They must not make arbitrary exception text more permissive.
 STRUCTURED_DIAGNOSTIC_LITERALS = {
+    'adapterstore.py': frozenset((
+        'debian:unconfirmed', "DELETE FROM meta WHERE k='debian:last_attempt'",
+        'result not confirmed', 'Debian health commit failed (%s)',
+        'Debian health settlement failed (%s)',
+    )),
+    'sources/osv_debian.py': frozenset(('unconfirmed',)),
+    'osv.py': frozenset(('GIT', 'repo')),
+    'advisory_verdict.py': frozenset((
+        'osv-selector;',
+        'SELECT * FROM advisory_evidence WHERE source=? AND source_id=?',
+        'SELECT * FROM advisory_evidence WHERE source=? AND source_id=? AND package<?',
+        'SELECT * FROM advisory_evidence WHERE source=? AND source_id=? AND package>=?',
+        'SELECT * FROM advisory_evidence WHERE source=? AND source_id=? AND package=?',
+    )),
+    'store.py': frozenset((
+        'CREATE INDEX IF NOT EXISTS identity_redirects_new ON identity_redirects(new_id, old_id)',
+        'CREATE INDEX IF NOT EXISTS affected_latches_record ON affected_latches(record_id)',
+        'CREATE INDEX IF NOT EXISTS advisory_evidence_package ON advisory_evidence(source, source_id, package)',
+        """CREATE INDEX IF NOT EXISTS advisory_history_identity
+                ON meta(json_extract(substr(k,18), '$[1]')) WHERE k GLOB 'advisory_history:*'""",
+    )),
     'sources/cvelist.py': frozenset((
         'CVE List fetch failed at %s: %s', 'processing', 'listing page ', ' attempt ', ' of ',
         'end-of-day tag lookup', 'pinned snapshot tag lookup',
         'delta asset download', 'snapshot asset download',
     )),
     'cli.py': frozenset(('matching configuration differs from what the daemon applied',)),
-    'engine.py': frozenset(('watchlist_rejected', 'retries', 'rejected+retries',
+    'engine.py': frozenset(('_decoded_advisories', 'watchlist_rejected', 'retries', 'rejected+retries',
                          'health_episode:watchlist', 'last_error:watchlist',
                          'No watch-list work pending')),
     'render.py': frozenset(('retries', 'rejected+retries', 'Watchlist work still pending',

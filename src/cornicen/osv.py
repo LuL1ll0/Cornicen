@@ -37,6 +37,13 @@ def range_shape(value):
                     for r in value['ranges']))
 
 
+def repository_only(entry):
+    """OSV lets an entry name a source repository by GIT ranges and no package."""
+    return (isinstance(entry, dict) and 'package' not in entry
+            and isinstance(entry.get('ranges'), list) and bool(entry['ranges'])
+            and all(isinstance(r, dict) and r.get('type') == 'GIT' for r in entry['ranges']))
+
+
 def normalise(record):
     identity = record.get('id') if isinstance(record, dict) else None
     if not isinstance(identity, str) or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]{0,99}', identity):
@@ -58,6 +65,11 @@ def normalise(record):
     affected = record.get('affected', [])
     if not isinstance(affected, list) or (not affected and not record.get('withdrawn')):
         return error('invalid OSV affected')
+    if record.get('withdrawn'):
+        # A withdrawn record is evidence for no package, so a repository entry beside
+        # its packages cannot hide one. In an active record it could be a damaged
+        # package entry, so that record is refused and its earlier evidence stays.
+        affected = [entry for entry in affected if not repository_only(entry)] or affected
     products, evidence, urls = [], [], []
     for n, entry in enumerate(affected):
         package = entry.get('package') if isinstance(entry, dict) else None

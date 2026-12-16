@@ -121,8 +121,9 @@ class ScaleTests(unittest.TestCase):
         self.assertFalse(any(q.startswith('UPDATE') for q in queries))
         plan = '\n'.join(row['detail'] for row in self.store.connection.execute(
             'EXPLAIN QUERY PLAN ' + queries[0]))
-        self.assertIn('USING INDEX outbox_ready', plan)
-        self.assertIn('USING INDEX outbox_dirty', plan)
+        # Newer SQLite versions say COVERING INDEX for the same lookup.
+        self.assertRegex(plan, r'USING (COVERING )?INDEX outbox_ready')
+        self.assertRegex(plan, r'USING (COVERING )?INDEX outbox_dirty')
         self.assertEqual(self.count('outbox'), 3001)  # Includes the sent bootstrap summary.
 
     def test_2_dirty_promotion_and_bounded_transactions(self):

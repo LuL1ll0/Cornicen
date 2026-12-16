@@ -18,7 +18,7 @@ from zoneinfo import ZoneInfo
 
 import cornicen
 from cornicen import applicability, cnascope, validate
-from cornicen import accept, advice, advisory, unknowns
+from cornicen import accept, advice, advisory, advisory_verdict, unknowns
 from cornicen.applicability import Result, State
 from cornicen.config import Config
 from cornicen.diagnostics import CycleFailure
@@ -326,9 +326,9 @@ class Engine:
         advice.annotate(body, cna)
 
         if (route or self.route(record_id, watch)) == 'advisory':
-            data = advisory.metadata(self.db, record_id, watch, self.aliases,
+            data = advisory_verdict.metadata(self.db, record_id, watch, self.aliases,
                 getattr(self, 'evidence_scopes', {}).get(watch.id),
-                getattr(self, 'scope_equivalences', ()))
+                getattr(self, 'scope_equivalences', ()), getattr(self, '_decoded_advisories', None))
             if data:
                 fix = self.advisory_fix(watch, record_id)
                 body.update(cve_title=data['title'], advisory_url=data['url'],
@@ -351,19 +351,24 @@ class Engine:
     def route_for(db, identity, watch, aliases, scope=None, equivalents=()):
         if package_only(watch):
             return 'v1'
-        return advisory.route(db, identity, watch, aliases, scope, equivalents)
+        return advisory_verdict.route(db, identity, watch, aliases, scope, equivalents)
 
     def _advisory_matches(self, identity, watch):
-        return advisory.matching_rows(self.db, identity, watch, self.aliases,
+        return advisory_verdict.matching_owners(self.db, identity, watch, self.aliases,
             getattr(self, 'evidence_scopes', {}).get(watch.id),
             getattr(self, 'scope_equivalences', ()))
 
     def advisory_result(self, watch, record_id, *, record=None, scope=None):
+        record = self._record(record_id) if record is None else record
+        kev = self._json_row('kev', 'cve', record_id)
+        scope = scope if scope is not None else getattr(self, 'evidence_scopes', {}).get(watch.id)
+        equivalents = getattr(self, 'scope_equivalences', ())
+        result = advisory_verdict.debian_verdict(self.db, record_id, watch, self.aliases,
+                                                 record=record, kev=kev, scope=scope, equivalents=equivalents)
+        if result is not None:
+            return result
         return advisory.resolve(self.db, record_id, watch, self.aliases,
-            record=self._record(record_id) if record is None else record,
-            kev=self._json_row('kev', 'cve', record_id),
-            scope=scope if scope is not None else getattr(self, 'evidence_scopes', {}).get(watch.id),
-            equivalents=getattr(self, 'scope_equivalences', ()))
+                                record=record, kev=kev, scope=scope, equivalents=equivalents)
 
     def advisory_fix(self, watch, record_id, *, scope=None):
         return advisory.fix_for(self.db, record_id, watch, self.aliases,
@@ -429,9 +434,14 @@ class Engine:
                                                      (watch.id, child)).fetchone()
                         self.db.execute('INSERT OR IGNORE INTO coverage_inheritance VALUES (?,?,?,?,?)',
                                         (child, parent, watch.id, 'new match', child_pair[0] if child_pair else 1))
-            for identity in sorted({advisory.canonical_id(self.db, i) for i in previous | set(advisory.identities(data))}):
-                self._evaluate(self._record(identity), identity, baseline=baseline,
-                               advisory_only=True)
+            # No advisory is written below, so each decoded record serves every identity.
+            self._decoded_advisories = {}
+            try:
+                for identity in sorted({advisory.canonical_id(self.db, i) for i in previous | set(advisory.identities(data))}):
+                    self._evaluate(self._record(identity), identity, baseline=baseline,
+                                   advisory_only=True)
+            finally:
+                self._decoded_advisories = None
 
     def _evaluate_advisory(self, record_id, *, record=None, **flags):
         # The caller has already partitioned watches. Use the same lifecycle
@@ -571,12 +581,11 @@ class Engine:
             latched = False
             if advisory_path:
                 matching = self._advisory_matches(record_id, watch)
-                advisory.remember(self.db, record_id, watch,
-                    [(r['source'], r['source_id']) for r in matching])
+                advisory.remember(self.db, record_id, watch, matching)
                 result = self.advisory_result(watch, record_id, record=record)
                 cna = cnascope.scoped_verdicts(record, watch, self.aliases)
                 sibling_only = (bool(matching) and not cna
-                                and not any(r['identity'] == record_id for r in matching))
+                                and not any(matching.values()))
             elif applicability.rejected(record) and old:
                 result = Result(State.NOT_AFFECTED, bool(kev), 'CNA record rejected', 'high')
             else:
@@ -1261,7 +1270,7 @@ class Engine:
             matching = self._advisory_matches(body['record_id'], watch)
             cna = cnascope.scoped_verdicts(self._record(body['record_id']), watch, self.aliases)
             sibling_only = (bool(matching) and not cna
-                            and not any(r['identity'] == body['record_id'] for r in matching))
+                            and not any(matching.values()))
             valid = pair and (result.state == State.NOT_AFFECTED if reasons == ['correction']
                               else self._active(result.state.value, result.exploited) and not sibling_only)
             if not valid:

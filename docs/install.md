@@ -122,7 +122,7 @@ connection:
 | Peak memory | about 210 MB | about 150 MB, on a homelab server |
 | Data volume | about 750 MB at peak, about 410 MB after | about 490 MB after ten days, on a homelab server |
 
-**If you enable the Debian adapter** (not possible in this release: gate D is unmet), budget for it separately. It downloads the whole Debian OSV export once a day, about 81.5 MB, and keeps every record. Measured offline with 100,000 invented records shaped like the real ones (the real export had 74,345 on 2026-11-16), on an 18-core desktop:
+**If you enable the Debian adapter** (not possible in this release: gate D is unmet), budget for it separately. It downloads the whole Debian OSV export every 23 hours in normal operation, about 92 MB in December 2026, and keeps every record. Measured offline with 100,000 invented records shaped like the real ones (the real export had 74,345 on 2026-11-16), on an 18-core desktop:
 
 | | First day | Each later day with no changes |
 |---|---|---|
@@ -132,6 +132,12 @@ connection:
 | Peak disk in the data folder | about 790 MB | about 1.2 GB (the archive, the merge index and the staged records sit beside the database) |
 
 These times exclude the download. A smaller or slower machine takes longer.
+
+The real export is larger per record. Measured on 2026-12-15 with 78,367 real
+records, the first load took 4 to 6 minutes and the database grew by about 1.1 GB.
+Cornicen sends no alerts during a load. If you watch the Linux kernel package, a
+revised notice can list thousands of CVEs: the largest, with 2,620, took about 6
+seconds.
 
 **Synology RSS** is also disabled in this release because gate S is unmet.
 The live feed costs about 0.5 MB per day when enabled. This offline measurement

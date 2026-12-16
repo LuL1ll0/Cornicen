@@ -189,8 +189,13 @@ unchanged.
 
 An `osv` selector takes the feed's exact Debian release identifier as
 `ecosystem` and the source package name as `package`. It uses the full Debian
-version with `scheme = "debian"`. The Debian adapter is off in this release; see
-[adapters](adapters.md#debian-via-osv).
+version with `scheme = "debian"`. Add it to a separate watch for the Debian
+package. Keep `osv` off any watch that also names the upstream product, because
+a Debian fix could silence its upstream match. The Lantern example shows both
+watch entries and how they share a digest, cycle and retained CVE records.
+The Debian adapter is off in this release.
+[Separate Debian watches](watch-lists.md#separate-debian-watches) ·
+[Debian adapter](adapters.md#debian-via-osv)
 
 ## Check the result
 

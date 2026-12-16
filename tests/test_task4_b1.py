@@ -501,8 +501,10 @@ class Task4B1Tests(unittest.TestCase):
         self.bucket.responses[BASE+'/Debian%3A12/all.zip'] = [dict(status=302, headers={'Location':BASE+'/Debian%3A12/all.zip'}), archive([record()])]
         self.assertEqual(self.cycle(adapter)[0], 'COMPLETE')
         for suffix in ('/Debian%3A99/all.zip', '/ecosystems.txt?x=1', '/ecosystems.txt#x', '/unlisted'):
+            self.now += timedelta(hours=23)
             self.scripts(discovery=dict(status=302, headers={'Location':BASE+suffix}))
             self.assertEqual(adapter.poll(cutoff=None)[0], dict(path=RESOURCE, unconditional=True, status=0, transport_error=True))
+        self.now += timedelta(hours=23)
         self.scripts(discovery=dict(status=302, headers={'Location':'https://example.invalid/ecosystems.txt'}))
         self.assertTrue(adapter.poll(cutoff=None)[0]['transport_error'])
         for _, _, headers in self.bucket.requests:
@@ -522,6 +524,8 @@ class Task4B1Tests(unittest.TestCase):
         outcome = adapter.poll(cutoff=None)[0]
         self.assertEqual(outcome['publication_clock'], dict(provenance='gate_validated_last_modified', value='2098-12-31T22:00:00Z'))
         self.process(outcome); self.assertEqual(self.health('freshness'), 'unknown')
+        # This direct handoff skips dispatch, which confirms a finished poll.
+        self.p.finish_cycle('debian', stamp(self.now), export=True, confirmed=True)
         self.now += timedelta(hours=1); count = len(self.bucket.requests)
         self.dispatch(adapter); self.assertTrue(adapter.skipped); self.assertEqual(len(self.bucket.requests), count)
         self.now += timedelta(hours=23); self.dispatch(adapter); self.assertFalse(adapter.skipped)
@@ -572,10 +576,11 @@ class Task4B1Tests(unittest.TestCase):
 
     def test_t15_crash_retry_and_audit(self):
         adapter = self.adapter(); self.scripts(archive([record()]))
-        # Stamp committed, no store outcome: an unfinished attempt bypasses cadence.
+        # Stamp committed, no store outcome: settle before retrying the attempt.
         with patch.object(self.http, 'get', side_effect=RuntimeError('crash after stamp')):
             with self.assertRaises(RuntimeError): adapter.poll(cutoff=None)
         self.assertEqual(self.state.meta('last_attempt'), stamp(self.now))
+        self.p.settle_debian(stamp(self.now))
         outcome = adapter.poll(cutoff=None)[0]
         audit = self.p._audit_observation
         def crash_after_audit(*args):
@@ -584,6 +589,7 @@ class Task4B1Tests(unittest.TestCase):
         with patch.object(self.p, '_audit_observation', side_effect=crash_after_audit):
             with self.assertRaises(RuntimeError): self.process(outcome)
         self.assertEqual(self.db.execute('SELECT digest FROM manifests').fetchone()[0], '')
+        self.p.settle_debian(stamp(self.now))
         outcome = adapter.poll(cutoff=None)[0]
         Path(outcome['members_file']).unlink()
         self.scripts(discovery=OSError('offline'))

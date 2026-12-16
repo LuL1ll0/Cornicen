@@ -321,6 +321,12 @@ class Store:
             self.connection.execute('CREATE INDEX IF NOT EXISTS advisory_evidence_record ON advisory_evidence(source, source_id)')
             self.connection.execute('INSERT OR IGNORE INTO advisory_support SELECT DISTINCT source,source_id,identity FROM advisory_evidence')
             self.connection.execute('CREATE INDEX IF NOT EXISTS manifest_members_cursor ON manifest_members(source,source_id,digest)')
+            # A bulk export looks these up once per record; a scan makes its first load quadratic.
+            self.connection.execute('CREATE INDEX IF NOT EXISTS identity_redirects_new ON identity_redirects(new_id, old_id)')
+            self.connection.execute('CREATE INDEX IF NOT EXISTS affected_latches_record ON affected_latches(record_id)')
+            self.connection.execute('CREATE INDEX IF NOT EXISTS advisory_evidence_package ON advisory_evidence(source, source_id, package)')
+            self.connection.execute("""CREATE INDEX IF NOT EXISTS advisory_history_identity
+                ON meta(json_extract(substr(k,18), '$[1]')) WHERE k GLOB 'advisory_history:*'""")
             # Import the pre-row representation once, preserving accepted digests.
             self.connection.execute("""INSERT OR IGNORE INTO manifest_members
                 SELECT source,resource,json_extract(m.value,'$.source_id'),json_extract(m.value,'$.digest')

@@ -235,7 +235,7 @@ def explain(store, watches, aliases, cve, watch_id):
     if watch is None:
         print('unknown watch ID: ' + watch_id)
         return 1
-    from cornicen import advisory
+    from cornicen import advisory, advisory_verdict
     with store.transaction():
         db = store.connection
         row = db.execute('SELECT json FROM records WHERE id=?', (cve,)).fetchone()
@@ -263,8 +263,10 @@ def explain(store, watches, aliases, cve, watch_id):
         label = 'Applied pair state: ' if skew else 'Stored pair state: '
         print(label + (json.dumps(dict(pair), sort_keys=True) if pair else 'none'))
         if routed:
-            result = advisory.resolve(db, cve, watch, aliases,
-                                      record=_record(row) if row else None)
+            record = _record(row) if row else None
+            result = advisory_verdict.debian_verdict(db, cve, watch, aliases, record=record)
+            if result is None:
+                result = advisory.resolve(db, cve, watch, aliases, record=record)
             print(f'Current decision: applicability={result.state.value}; confidence={result.confidence}')
             print('Evidence: ' + result.evidence)
             _print_synology_notices(notices, cve)
@@ -864,7 +866,7 @@ def _command(args, *, config=None):
         engine.release_checker = ReleaseChecker(cvelist)
         scheduler = Scheduler(engine, {'cvelist': cvelist,
                                        'kev': KevSource(http), 'epss': EpssSource(http, store)},
-                              versions=versions)
+                              versions=versions, watch_stamp=stamp)
         if versions is not None:
             scheduler.declared_watches = declared_watches
         return scheduler.run()
