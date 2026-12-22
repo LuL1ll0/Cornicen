@@ -51,6 +51,38 @@ scheme = "semver"
         self.assertIn('one: matched', text)
         self.assertIn('near misses', text)
 
+    def interpreter_watches(self, *watches):
+        self.watch.write_text(''.join(
+            f'[[watch]]\nid = "{name}"\nname = "{name}"\n{identity}\n'
+            f'version = "{version}"\nscheme = "{scheme}"\n{extra}'
+            for name, identity, version, scheme, extra in watches))
+
+    def test_watch_check_warns_when_a_cpython_watch_cannot_order_prereleases(self):
+        cpython = 'match = ["python software foundation:cpython"]'
+        self.interpreter_watches(
+            ('wrong', cpython, '4.2.3', 'semver', ''),
+            ('loose', 'product_only = ["CPython"]', '4.2.3', 'dotted', ''),
+            ('right', cpython, '4.2.3', 'python', ''),
+            ('distro', cpython, '4.2.3-1', 'debian',
+             'osv = [{ecosystem = "Debian:13", package = "exampleinterp"}]\n'),
+            ('other', 'match = ["zyphora:relay"]', '4.2.3', 'semver', ''),
+            # Another vendor's product that happens to share the name.
+            ('namesake', 'match = ["zyphora:cpython"]', '4.2.3', 'semver', ''),
+            ('short', 'match = ["python:cpython"]', '4.2.3', 'semver', ''))
+        code, text = self.invoke('watch', 'check')
+        self.assertEqual(code, 0)
+        warned = [line.split(':')[1].strip() for line in text.splitlines()
+                  if line.startswith('scheme warning:')]
+        self.assertEqual(warned, ['wrong', 'loose', 'short'])
+        self.assertIn('scheme = "python"', text)
+
+    def test_strict_watch_check_fails_on_a_cpython_scheme_warning(self):
+        for scheme, expected in [('semver', 1), ('python', 0)]:
+            self.interpreter_watches(
+                ('interp', 'match = ["python software foundation:cpython"]', '4.2.3', scheme, ''))
+            with self.subTest(scheme=scheme):
+                self.assertEqual(self.invoke('watch', 'check', '--strict')[0], expected)
+
     def test_healthcheck_exit_codes(self):
         self.assertEqual(self.invoke('healthcheck')[0], 0)
         store = Store(str(self.db))

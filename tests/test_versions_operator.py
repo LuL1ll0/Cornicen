@@ -599,6 +599,11 @@ class VersionsOperatorTests(unittest.TestCase):
         self.assertEqual({row[1] for row in schema if row[0] == 'index'}
                          - {row[1] for row in expected['store']['schema']}, added)
         actual['store']['schema'] = [row for row in schema if row[0] != 'index' or row[1] not in added]
+        # The capture predates matching revision 4. Only that cell may differ.
+        meta = actual['store']['rows']['meta']
+        current = ['applied_matching_revision', '4']
+        self.assertIn(current, meta)
+        meta[meta.index(current)] = ['applied_matching_revision', '3']
         for name in expected:
             with self.subTest(scenario=name):
                 self.assertEqual(actual[name], expected[name])

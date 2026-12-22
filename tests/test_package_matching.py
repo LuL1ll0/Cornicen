@@ -313,7 +313,7 @@ class PackageMatchingTests(unittest.TestCase):
             upgraded = Engine(store, (EXACT,), ALIASES, config, lambda: NOW, Mock())
             self.assertCountEqual([call.args[2] for call in rematch.call_args_list], [cve(), cve(1)])
             rematch.reset_mock()
-            self.assertEqual(store.get_meta('applied_matching_revision'), '3')
+            self.assertEqual(store.get_meta('applied_matching_revision'), '4')
             after = self.tables(upgraded)
             self.assertEqual(after, (pairs, events, [dict(row, dirty=1) for row in rows]))
             restarted = self.restart(upgraded)

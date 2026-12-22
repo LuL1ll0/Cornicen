@@ -123,7 +123,7 @@ class ApplicabilityTests(unittest.TestCase):
     def test_uniform_default_aggregation_preserves_unknown_and_explicit_exclusions(self):
         outside = entry([row('41', lessThan='41.5')], 'affected')
         unknowns = [entry(), entry([row('41.6', 'unknown')]),
-                    entry([row('41.0', lessThan='42.0'), row('unorderable')])]
+                    entry([row('41.0', 'unaffected', lessThan='42.0'), row('unorderable')])]
         strong = [entry([row('41.6', 'unaffected', lessThanOrEqual='41.7')]),
                   entry(default='unaffected'),
                   entry(outside['versions'], 'unaffected')]
@@ -139,6 +139,11 @@ class ApplicabilityTests(unittest.TestCase):
                 self.check(record(outside, unknown, entry(default='affected')),
                            State.AFFECTED, watch=watched)
             self.check(record(outside), State.UNKNOWN, watch=watched)
+            # A covering affected row beats the unreadable one beside it, so this
+            # entry is not unknown and no exclusion elsewhere outweighs it.
+            proven = entry([row('41.0', lessThan='42.0'), row('unorderable')])
+            for exclusion in strong:
+                self.check(record(outside, proven, exclusion), State.AFFECTED, watch=watched)
 
     def test_uniform_default_undecidable_comparisons_keep_previous_behavior(self):
         for extra in [row('unspecified', lessThan='4.0'),
@@ -320,6 +325,68 @@ class ApplicabilityTests(unittest.TestCase):
         self.check(record(entry(vendor='other'), state='REJECTED'), State.NOT_AFFECTED,
                    {'cveID': 'CVE-2026-1000', 'vendorProject': 'other', 'product': 'service'},
                    replace(self.watch, product_only=('service',)))
+
+    # A CNA list that mixes release styles: the last row is a pre-release the
+    # semver scheme cannot order.
+    def semver_watches(self):
+        return [replace(self.watch, scheme=Scheme.SEMVER, version=version)
+                for version in ('1.6.0', '>=1.4.0, <1.7.0')]
+
+    def test_affected_row_wins_over_an_unorderable_row(self):
+        covering = row('1.0.0', lessThan='2.0.0')
+        unorderable = [row('3.0.0a1', lessThan='3.0.0a2'),
+                       row('3.0.0a1', 'unaffected', lessThan='3.0.0a2'),
+                       row('3.0.0', lessThan='unorderable'),
+                       row('3.0.0a1'),
+                       row('1.0.0', lessThan='2.0.0',
+                           changes=[{'at': '1.5.0a1', 'status': 'unaffected'}])]
+        for watch in self.semver_watches():
+            for bad in unorderable:
+                for rows in ([covering, bad], [bad, covering]):
+                    for default in ('affected', 'unaffected', 'unknown'):
+                        with self.subTest(version=watch.version, rows=rows, default=default):
+                            result = self.check(record(entry(rows, default)), State.AFFECTED,
+                                                watch=watch)
+                            self.assertEqual(result.confidence, 'high')
+                            self.assertNotIn('outside every', result.evidence)
+
+    def test_status_change_in_a_readable_row_wins_over_an_unorderable_row(self):
+        flipped = row('1.0.0', 'unaffected', lessThan='2.0.0',
+                      changes=[{'at': '1.5.0', 'status': 'affected'}])
+        for watch in self.semver_watches():
+            self.check(record(entry([flipped, row('3.0.0a1')])), State.AFFECTED, watch=watch)
+
+    def test_unorderable_row_still_blocks_every_other_verdict(self):
+        bad = row('3.0.0a1', 'unaffected', lessThan='3.0.0a2')
+        cases = [
+            # A default must not stand in for the row that could not be read.
+            ([bad], 'affected'),
+            ([row('4.0.0', lessThan='5.0.0'), bad], 'affected'),
+            ([bad], 'unaffected'),
+            ([row('1.0.0', 'unaffected', lessThan='2.0.0'), bad], 'unaffected'),
+            ([row('1.0.0', 'unknown', lessThan='2.0.0'), bad], 'affected'),
+            # The covering row's own transition is what cannot be read.
+            ([row('1.0.0', lessThan='2.0.0',
+                  changes=[{'at': '1.5.0a1', 'status': 'unaffected'}])], 'affected'),
+        ]
+        for watch in self.semver_watches():
+            for rows, default in cases:
+                with self.subTest(version=watch.version, rows=rows, default=default):
+                    result = self.check(record(entry(rows, default)), State.UNKNOWN, watch=watch)
+                    self.assertIn('version comparison unknown', result.evidence)
+
+    def test_exact_opaque_match_wins_over_an_opaque_range_row(self):
+        watch = replace(self.watch, scheme=Scheme.OPAQUE, version='build-a')
+        for rows in ([row('build-a'), row('1.0', lessThan='2.0')],
+                     [row('1.0', lessThan='2.0'), row('build-a')]):
+            self.check(record(entry(rows)), State.AFFECTED, watch=watch)
+        self.check(record(entry([row('build-b'), row('1.0', lessThan='2.0')], 'affected')),
+                   State.UNKNOWN, watch=watch)
+
+    def test_unreadable_watch_version_stays_unknown(self):
+        watch = replace(self.watch, scheme=Scheme.SEMVER, version='1.6')
+        self.check(record(entry([row('1.0.0', lessThan='2.0.0'), row('1.6.0')], 'affected')),
+                   State.UNKNOWN, watch=watch)
 
     def test_multiple_entries_affected_wins(self):
         for states, expected in [(('unaffected', 'affected', 'unknown'), State.AFFECTED),
