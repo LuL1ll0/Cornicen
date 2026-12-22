@@ -32,17 +32,17 @@ class RealMatchTests(unittest.TestCase):
     def resolve(self, rec, version, scheme):
         return resolve(rec, None, watch_for(rec, version, scheme), AliasMap.load())
 
-    def test_junos_undecidable_covering_entry(self):
+    def test_junos_covering_row_wins_over_unreadable_rows(self):
         for cve in ('CVE-2019-0062', 'CVE-2020-1606'):
             rec = fixture(cve)
             # Reuse the harness's fictional inside watch, plus a made-up build.
             for version in ('14.1X53', '14.1X53-0fictional'):
                 with self.subTest(cve=cve, version=version):
                     result = self.resolve(rec, version, 'debian')
-                    self.assertEqual(result.state, State.UNKNOWN)
-                    self.assertIn('CNA unknown junos os:', result.evidence)
+                    self.assertEqual(result.state, State.AFFECTED)
+                    self.assertIn('CNA affected junos os:', result.evidence)
                     rec['containers']['cna']['affected'].reverse()
-                    self.assertEqual(self.resolve(rec, version, 'debian').state, State.UNKNOWN)
+                    self.assertEqual(self.resolve(rec, version, 'debian').state, State.AFFECTED)
 
     def test_semver_label_uses_dsm_watch_scheme(self):
         rec = fixture('CVE-2026-40537')

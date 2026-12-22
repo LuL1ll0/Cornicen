@@ -521,7 +521,7 @@ def differences(actual, expected):
             expected_field = want[field]
             if field == 'meta':
                 # R-P8 advances only the applied revision in the frozen v0.8.0 oracle.
-                expected_field = [dict(row, v='3') if row == {'k': 'applied_matching_revision', 'v': '2'}
+                expected_field = [dict(row, v='4') if row == {'k': 'applied_matching_revision', 'v': '2'}
                                   else row for row in expected_field]
             if got[field] != expected_field:
                 result.append(f"tick {want['index']} {want['t']} " + first_delta(got[field], expected_field, field))

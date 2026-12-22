@@ -11,7 +11,7 @@ from cornicen.watchlist import Watch, normalise_package_name, package_key
 
 
 # Bump by hand whenever applicability, version comparison or identity matching changes.
-MATCHING_REVISION = 3
+MATCHING_REVISION = 4
 
 
 class State(str, Enum):
@@ -380,16 +380,40 @@ def _range(entry, constraints, scheme, inferred=None):
     return State.UNKNOWN
 
 
+def _verdict(entry, version, scheme, inferred):
+    """Evaluate the watched version, a single one or a comparator range."""
+    if version.startswith(('=', '>', '<')) or ',' in version:
+        return _range(entry, parse_constraint(version), scheme, inferred)
+    return _at(entry, lambda b: _compare(version, b, scheme), scheme, inferred)
+
+
+def _one_row_affected(entry, version, scheme):
+    """Whether any row proves affected without help from the rest of its entry.
+
+    Affected rows already beat every other row, so a row that cannot be compared
+    could not overturn this. Each row is tried without defaultStatus: a default
+    must never stand in for the row that could not be read.
+    """
+    for row in entry.get('versions', []):
+        try:
+            if _verdict({'versions': [row]}, version, scheme, {}) == State.AFFECTED:
+                return True
+        except _Undecidable:
+            continue
+    return False
+
+
 def _evaluate(entry, watch):
     try:
         _check_types(entry, watch.scheme)
         version = watch.version.strip()
         inferred = {}
-        if version.startswith(('=', '>', '<')) or ',' in version:
-            state = _range(entry, parse_constraint(version), watch.scheme, inferred)
-        else:
-            state = _at(entry, lambda b: _compare(version, b, watch.scheme), watch.scheme,
-                        inferred)
+        try:
+            state = _verdict(entry, version, watch.scheme, inferred)
+        except _Undecidable:
+            if not _one_row_affected(entry, version, watch.scheme):
+                raise
+            state, inferred = State.AFFECTED, {}
         descriptions = []
         for row in entry.get('versions', []):
             text = row.get('version', '?')

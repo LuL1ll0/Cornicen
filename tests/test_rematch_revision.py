@@ -35,7 +35,8 @@ SOURCES = ('src/cornicen/applicability.py', 'src/cornicen/identity.py',
 # Privacy diagnostics changed identity.py without changing matching behavior.
 PINS = {1: '7b96e28f8dca2d28c29dc62c7b46a73aed55f27ba72cf31e0139eb7a0f926673',
         2: '9aa75a4a0f6d2bc3f2e6a7b55c3942c1352bd45ba0c2bb77e09133e1c2d6b913',
-        3: '00ebc3cc167c56e4930012477be26a03e31cf7ab26a766535dcaaf44d22c96ce'}
+        3: '00ebc3cc167c56e4930012477be26a03e31cf7ab26a766535dcaaf44d22c96ce',
+        4: '0a5c117534f37173d81db41c79fd65e8c5221ab05f453b7027d49fcc56d4e4a4'}
 CVE = 'CVE-2099-10001'
 CLEAR = Result(State.NOT_AFFECTED, False, 'CNA not affected', 'high')
 

@@ -39,7 +39,7 @@ def frozen_projection(database, scenario):
     return without_writer_version(database, version, scenario)
 
 
-def current_projection(actual, schema, scenario, *, expected_revision='3'):
+def current_projection(actual, schema, scenario, *, expected_revision='4'):
     from cornicen import __version__
     from tests.replay_v11 import harness as h
     projected = without_writer_version(h.project_frozen(actual, schema), __version__, scenario)
@@ -65,7 +65,7 @@ def cycle_meta_keys(actual):
     return [k for k in actual['meta_keys'] if k not in ('adapter_schema_version', 'outbox_event_keys_version')]
 
 
-def capture_cycles(mode='absent', check=None, *, expected_revision='3'):
+def capture_cycles(mode='absent', check=None, *, expected_revision='4'):
     from cornicen.engine import Engine
     from tests.replay import harness as v1
     from tests.replay_v11 import harness as h

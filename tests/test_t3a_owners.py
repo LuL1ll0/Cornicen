@@ -107,6 +107,14 @@ class OwnerTests(unittest.TestCase):
                          [(str(i), record, [state]) for i, record, state in expected])
 
     def assert_base_snapshot(self, key, snapshot):
+        # The captures predate matching revision 4. Only that cell may differ.
+        if not BASE and isinstance(snapshot, dict) and 'meta' in snapshot:
+            meta = [dict(row) for row in snapshot['meta']]
+            for row in meta:
+                if row['k'] == 'applied_matching_revision':
+                    self.assertEqual(row['v'], '4', key)
+                    row['v'] = '3'
+            snapshot = dict(snapshot, meta=meta)
         self.assertEqual(fingerprint(snapshot), BASE_SNAPSHOTS[key], key)
 
     def outbox(self):

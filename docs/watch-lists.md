@@ -21,6 +21,11 @@ unknown. Prefer scoped identities. Identity normalisation removes U+00AD, U+200B
 a placeholder vendor can match a real product by name only through `product_only`.
 For CPython use `python`, which orders three numeric components and optional
 `aN`, `bN` or `rcN` pre-releases. Other PEP 440 forms remain unknown.
+`watch check` prints a `scheme warning` for a CPython watch with another scheme,
+unless it is a distribution package watch with `osv` selectors.
+If a CNA entry has a row the scheme cannot compare, another row can still prove
+the version affected. Nothing else in that entry can then rule it out, so the
+result is otherwise unknown.
 Synology DSM build/update strings can use `debian`.
 For point watches only, a numeric wildcard start with a non-wildcard upper bound textually in the same line (`5.4.*` below `5.4.12`) becomes that line's first release (`5.4.0`), while a version in the line below that release stays unknown;
 other wildcards, `unspecified` bounds and prose remain unknown.

@@ -20,7 +20,7 @@ import sqlite3
 import tomllib
 import zlib
 
-from cornicen.applicability import resolve, State
+from cornicen.applicability import resolve, State, watch_identities
 from cornicen import accept, unknowns
 from cornicen import acceptance, versionsfile
 from cornicen.config import load_config
@@ -128,11 +128,28 @@ def _near(record, watch, aliases):
     return False
 
 
+def _scheme_warnings(watches, aliases):
+    """Name CPython watches whose scheme cannot order CPython pre-releases."""
+    warnings = []
+    for watch in watches:
+        identities, product_only = watch_identities(watch, aliases)
+        cpython = 'cpython' in product_only or any(
+            product == 'cpython' and vendor.startswith('python') for vendor, product in identities)
+        # A distribution package watch follows the distribution's version order.
+        if cpython and watch.scheme != Scheme.PYTHON and not watch.osv:
+            warnings.append(f'{watch.id}: CPython watches need scheme = "python"; '
+                            f'"{watch.scheme.value}" does not order CPython pre-releases, '
+                            'so a match can read unknown or be wrong')
+    return warnings
+
+
 def watch_check(store, watches, aliases, days, now):
     for warning in aliases.warnings:
         print('alias warning: ' + warning)
     for collision in collisions(watches, aliases):
         print('collision: ' + collision)
+    for warning in _scheme_warnings(watches, aliases):
+        print('scheme warning: ' + warning)
     matched = {watch.id: [] for watch in watches}
     near = {watch.id: [] for watch in watches}
     cutoff = now - timedelta(days=days)
@@ -749,7 +766,8 @@ def _command(args, *, config=None):
             validate_watch_transition(store, watches)
             watch_check(store, watches, aliases, args.days, now())
             warnings = _accept_warnings(store, watches, accepts, aliases, now(), config)
-            return 1 if args.strict and (aliases.warnings or collisions(watches, aliases) or warnings) else 0
+            return 1 if args.strict and (aliases.warnings or collisions(watches, aliases) or warnings
+                                         or _scheme_warnings(watches, aliases)) else 0
         if is_report:
             notice_file = sys.stderr if args.format == 'jsonl' else None
         if args.command == 'selftest':

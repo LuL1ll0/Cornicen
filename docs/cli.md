@@ -90,8 +90,8 @@ order, and EOL remains the leading warning. Urgency and digest ordering do not c
 - `watch check [--file PATH] [--strict]` validates the candidate file only for
   this invocation. It works without a database. Explicit `--file` or `--strict`
   preflight prints detailed local validation errors; plain `watch check` keeps
-  its sanitized validation errors. `--strict` exits 1 for identity collisions or alias-map
-  warnings; default warnings exit 0. Invalid files exit 1 in either mode.
+  its sanitized validation errors. `--strict` exits 1 for identity collisions, alias-map
+  warnings or CPython scheme warnings; default warnings exit 0. Invalid files exit 1 in either mode.
   Neither mode rewrites the active file or persists validation problems.
   `watch check` previews CVE List evidence only and can differ from a live pair decided by vendor advisories.
 

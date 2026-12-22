@@ -57,7 +57,12 @@ STRUCTURED_DIAGNOSTIC_LITERALS = {
         'end-of-day tag lookup', 'pinned snapshot tag lookup',
         'delta asset download', 'snapshot asset download',
     )),
-    'cli.py': frozenset(('matching configuration differs from what the daemon applied',)),
+    'cli.py': frozenset((
+        'matching configuration differs from what the daemon applied',
+        # The watch check scheme warning.
+        'cpython', 'python', 'scheme warning: ', ': CPython watches need scheme = "python"; "',
+        '" does not order CPython pre-releases, so a match can read unknown or be wrong',
+    )),
     'engine.py': frozenset(('_decoded_advisories', 'watchlist_rejected', 'retries', 'rejected+retries',
                          'health_episode:watchlist', 'last_error:watchlist',
                          'No watch-list work pending')),
