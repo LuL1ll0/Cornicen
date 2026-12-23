@@ -14,6 +14,18 @@ or above the threshold (10% by default), goes out at once. Everything else waits
 for one daily digest, most severe first. Unknowns are shown as unknown:
 "KEV: not listed" means not listed, not "not exploited".
 
+If a new-match alert is still waiting when its affected match becomes unknown,
+it stays queued. The alert shows the current Match line, followed by
+“Was affected” with the last affected evidence saved for that alert and the
+message “can no longer tell; treat as affected until checked”. The digest shows
+the item in full. Both an edit to your watch list and a matching-rule upgrade
+can produce this marked notice. An active acceptance can still hold it, and a
+current KEV listing can make it urgent. If KEV no longer lists the CVE, the
+notice leaves out the “KEV added” reason. The stored row drops it at the next
+saved refresh, and that reason's event key is kept.
+If the match becomes affected again before delivery, the extra line drops
+away. If it clears before delivery, the waiting alert is removed.
+
 ## EPSS rises on a known match
 
 A match you have already been told about alerts once more if its EPSS score
@@ -32,10 +44,11 @@ stored SSVC data; projection health reads `incomplete` until it finishes.
 
 ## Unknown applicability in the digest
 
-Some matches can't be decided: the CNA's versions don't compare under your
-scheme, only the product name matched, or a vendor advisory lists no versions.
-Those don't alert. Instead, the daily digest ends with a short section that
-counts them by watch and says why. The README shows an example.
+Some matches can't be decided because the CNA's versions don't compare under
+your scheme, only the product name matched, or a vendor advisory lists no
+versions. Unknown matches without a KEV listing or a waiting alert that
+previously read affected don't alert. The daily digest ends with a short
+section that counts unknowns by watch and says why. The README shows an example.
 
 The section rides only on a digest that is going out anyway, so it never sends
 a message by itself. It shows up to eight watches and three CVEs each. It is

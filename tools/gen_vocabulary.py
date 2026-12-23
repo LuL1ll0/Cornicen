@@ -65,9 +65,11 @@ STRUCTURED_DIAGNOSTIC_LITERALS = {
     )),
     'engine.py': frozenset(('_decoded_advisories', 'watchlist_rejected', 'retries', 'rejected+retries',
                          'health_episode:watchlist', 'last_error:watchlist',
-                         'No watch-list work pending')),
+                         'No watch-list work pending', 'unclear')),
     'render.py': frozenset(('retries', 'rejected+retries', 'Watchlist work still pending',
-                            'Watchlist reload rejected and watchlist work still pending')),
+                            'Watchlist reload rejected and watchlist work still pending',
+                            'unclear', 'Was affected: ',
+                            ' — can no longer tell; treat as affected until checked')),
     'scheduler.py': frozenset(('watchlist_rejected', 'watch list apply failed (')),
 }
 STRUCTURED_DIAGNOSTIC_CLASSES = {
