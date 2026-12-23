@@ -22,6 +22,7 @@ from cornicen.diagnostics import CycleFailure
 from cornicen.counts import REPORT_KEYS, report_counts
 from cornicen.github import github_status
 from cornicen.health import assess, active_sources
+from cornicen.model import DeferredPoll
 from cornicen.public_text import prepare_inventory, public_text, public_token
 from cornicen.sources.cvelist_gap import ADAPTER, SOURCE as GAP_SOURCE, GapAudit
 from cornicen.store import TransactionAborted
@@ -131,6 +132,7 @@ class Scheduler:
         self.stop = threading.Event()
         self.next_poll = {}
         self._fetch_failures = {}
+        self._normal_deadlines = {}
         self._unfinished_polls = {}
         delay = self._epss_current_date_delay(self.clock())
         if delay is not None:
@@ -400,6 +402,19 @@ class Scheduler:
             return min(interval, FETCH_RETRY_SECONDS[failures])
         return interval
 
+    def _reconcile_poll(self, name, attempts):
+        if name in self._unfinished_polls:
+            before = self._unfinished_polls.pop(name)
+            # A later cycle error kept this source due. Reconcile
+            # the earlier fetch before counting the new attempt.
+            # If one archive clears @fetch and a later failed archive
+            # recreates it at the same count, a finaliser error hides
+            # that failure here. The next wait is one step shorter.
+            if attempts and attempts != before:
+                self._record_poll_failure(name)
+            elif not attempts and before:
+                self._fetch_failures.pop(name, None)
+
     def tick(self):
         self.component = 'scheduler'
         self._watch_apply_failed = False
@@ -413,63 +428,91 @@ class Scheduler:
         counts = {}
         next_poll = dict(self.next_poll)
         finished = {}
+        # Isolation ends at poll() return. Lazy record iteration happens in
+        # the engine and can still fail the cycle. Polls share a connection:
+        # each must finish its own transactions or another poll's rollback
+        # can discard its writes. A second raiser may already have committed
+        # autocommit writes. Inline failure delivery can delay peer polls and
+        # their retry deadlines, which start when each poll finishes.
+        attempted_notice = None
+        failed_poll_source = None
         try:
             for name, interval in self.intervals.items():
                 counts[name] = 0
                 if name not in self.next_poll or elapsed >= self.next_poll[name]:
                     self.component = name
                     attempts = self._fetch_attempts(name)
-                    if name in self._unfinished_polls:
-                        before = self._unfinished_polls.pop(name)
-                        # A later cycle error kept this source due. Reconcile
-                        # the earlier fetch before counting the new attempt.
-                        # If one archive clears @fetch and a later failed archive
-                        # recreates it at the same count, a finaliser error hides
-                        # that failure here. The next wait is one step shorter.
-                        if attempts and attempts != before:
-                            self._record_poll_failure(name)
-                        elif not attempts and before:
-                            self._fetch_failures.pop(name, None)
-                    results = self.sources[name].poll(now)
+                    try:
+                        results = self.sources[name].poll(now)
+                    except Exception as error:
+                        # Report the first raise before polling a slow peer.
+                        # Every raiser stays due; only returned ingests enter
+                        # the normal cycle below.
+                        if failed_poll_source is None:
+                            failed_poll_source = name
+                            self._reconcile_poll(name, attempts)
+                            recorded, attempted_notice = self._failed_cycle(error, poll_failure=True)
+                            if not recorded:
+                                # The health write itself failed.
+                                return
+                        else:
+                            self.engine.db.rollback()
+                        continue
+                    next_poll[name] = elapsed + interval.total_seconds()
+                    if isinstance(results, DeferredPoll):
+                        # There is no ingest to retry if the finalizer fails.
+                        normal = self._normal_deadlines.get(name, elapsed)
+                        if normal > elapsed:
+                            next_poll[name] = normal
+                        self.next_poll[name] = next_poll[name]
+                        continue
+                    self._reconcile_poll(name, attempts)
+                    self._unfinished_polls[name] = attempts
+                    self._normal_deadlines[name] = next_poll[name]
                     finished[name] = self.monotonic()
                     ingests.extend(results)
-                    self._unfinished_polls[name] = attempts
                     counts[name] = sum(len(result.records) + len(result.kev or {})
                                        + len(result.epss or {}) for result in results)
-                    next_poll[name] = elapsed + interval.total_seconds()
             self.component = 'engine'
             self._refresh_acceptance_holds()
             gap = {}
+            cycle_options = {}
+            if failed_poll_source is not None:
+                cycle_options.update(failed_poll_source=failed_poll_source)
+                if attempted_notice is not None:
+                    cycle_options.update(attempted_notice=attempted_notice)
+            if self.engine.release_checker is not None:
+                cycle_options.update(release_checks=False)
             if self.gap_audit is not None:
                 def audit():
                     gap[GAP_SOURCE] = self.gap_audit.tick(self.engine.store, self.engine._health, self.clock())
 
-                report = self.engine.run_cycle(ingests, release_checks=self.engine.release_checker is None,
-                                               after_ingest=audit)
-            else:
-                report = (self.engine.run_cycle(ingests, release_checks=False)
-                          if self.engine.release_checker is not None else self.engine.run_cycle(ingests))
+                cycle_options.update(after_ingest=audit)
+            report = self.engine.run_cycle(ingests, **cycle_options)
             for name, end in finished.items():
                 if self._fetch_attempts(name):
                     next_poll[name] = end + self._record_poll_failure(name)
                 else:
+                    self._normal_deadlines.pop(name, None)
                     self._fetch_failures.pop(name, None)
                     if name == 'epss':
                         delay = self._epss_current_date_delay(now)
                         next_poll[name] = elapsed + (3600 if delay is None else delay)
-            self._unfinished_polls.clear()
+            for name in finished:
+                self._unfinished_polls.pop(name, None)
             self._collect_releases()
             self._releases()
             self._acceptance(now)
             # A failed engine cycle must retry its sources on the next minute.
             self.next_poll = next_poll
-            for component in ('engine', 'scheduler'):
-                row = self.engine.store.connection.execute(
-                    'SELECT state FROM health WHERE source=?', (component,)).fetchone()
-                if row and row['state'] == 'unhealthy':
-                    with self.engine.store.transaction():
-                        self.engine._health(component, 'healthy', 'Cycle completed')
-                    self.engine._flush()
+            if failed_poll_source is None:
+                for component in ('engine', 'scheduler'):
+                    row = self.engine.store.connection.execute(
+                        'SELECT state FROM health WHERE source=?', (component,)).fetchone()
+                    if row and row['state'] == 'unhealthy':
+                        with self.engine.store.transaction():
+                            self.engine._health(component, 'healthy', 'Cycle completed')
+                        self.engine._flush()
             self.component = 'scheduler'
             db = self.engine.store.connection
             components = (*self.intervals, 'watchlist')
@@ -530,12 +573,24 @@ class Scheduler:
                                         'SELECT count(*) FROM outbox WHERE sent_at IS NULL').fetchone()[0]},
                                    sort_keys=True))
         finally:
+            closed = set()
+            close_error = None
             for ingest in ingests:
-                close = getattr(ingest.records, 'close', None)
-                if close is not None:
-                    close()
+                if id(ingest.records) in closed:
+                    continue
+                closed.add(id(ingest.records))
+                try:
+                    close = getattr(ingest.records, 'close', None)
+                    if close is not None:
+                        close()
+                except Exception as error:
+                    if close_error is None:
+                        close_error = error
 
-        self._deadman(deadman)
+        if failed_poll_source is None:
+            if close_error is not None:
+                raise close_error
+            self._deadman(deadman)
         return report
 
     def _log_inventory(self):
@@ -544,7 +599,7 @@ class Scheduler:
             watches = (*self.declared_watches, *watches)
         return prepare_inventory(watches)
 
-    def _failed_cycle(self, error):
+    def _failed_cycle(self, error, *, poll_failure=False):
         inventory = self._log_inventory()
         config = self.engine.config
         tokens = (config.ntfy_token, config.github_token, config.deadman_url,
@@ -559,13 +614,19 @@ class Scheduler:
             detail = f'{error_name}: {message}'[:300]
         entry = {'time': self.clock().isoformat(), 'component': component,
                  'error': error_name, 'message': message}
+        recorded = False
+        notice = None
         try:
             # Defensively discard open work before recording cycle health.
             # Health and its outbox entry must commit independently of that work.
             self.engine.store.connection.rollback()
             with self.engine.store.transaction():
-                self.engine._health(component, 'unhealthy', CycleFailure(error_name, detail))
-            self.engine._flush()
+                notice = self.engine._health(component, 'unhealthy', CycleFailure(error_name, detail))
+            recorded = True
+            if not poll_failure:
+                self.engine._flush()
+            elif notice is not None:
+                self.engine._flush_health_notice(notice)
         except Exception as health_error:
             # A database/delivery outage must not defeat the cycle boundary.
             # Report the secondary failure on the same JSON line.
@@ -573,6 +634,7 @@ class Scheduler:
             entry['health_message'] = public_text(safe_message(health_error, self.engine.config.ntfy_token, self.engine.config.github_token, self.engine.config.deadman_url, self.engine.config.webhook_url, self.engine.config.webhook_secret),
                                                   inventory)
         self.output(json.dumps(entry, sort_keys=True))
+        return recorded, notice
 
     def _settle_debian(self):
         from pathlib import Path

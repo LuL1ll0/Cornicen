@@ -36,6 +36,10 @@ class IngestResult:
     nonempty_delta_day: date | None = None
 
 
+class DeferredPoll(list[IngestResult]):
+    """Empty poll result when the source was prevented from attempting a fetch."""
+
+
 @dataclass(frozen=True)
 class Notification:
     key: str

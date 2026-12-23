@@ -30,7 +30,7 @@ from zipfile import ZipFile, BadZipFile
 
 from cornicen import validate
 from cornicen.fetch import Response
-from cornicen.model import FetchStatus, IngestResult, Origin
+from cornicen.model import DeferredPoll, FetchStatus, IngestResult, Origin
 from cornicen.scheduler import redact_tokens
 from cornicen.sources import CVE_ID, data_directory
 from cornicen.sources.cvelist_gap import AUDIT_RATE, DELTA_RATE, GapAudit, next_link
@@ -707,7 +707,7 @@ class CveListSource:
             deferred = None
         self.gap_audit.admission.set_backoff(datetime.fromisoformat(deferred) if deferred else None)
         if deferred and now < datetime.fromisoformat(deferred):
-            return results
+            return DeferredPoll()
         try:
             row = self.store.connection.execute("SELECT value, content_time FROM cursors WHERE source='cvelist'").fetchone()
             cursor = row[0] if row else None

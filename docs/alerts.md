@@ -65,7 +65,33 @@ unusual CNA record can show a less specific reason (`CNA says unknown` or
 After a failed or incomplete CVE List, KEV or EPSS fetch, Cornicen retries after
 2, 5 and 15 minutes, then at the source's normal interval. Each delay starts
 when that poll finishes and is capped at the normal interval. A successful fetch
-resets the sequence.
+resets the sequence. When GitHub defers a CVE List retry, Cornicen keeps the
+retry step and checks again at its normal polling deadline.
+
+If a poll raises, Cornicen immediately rolls back open work, records the source
+failure, delivers its new health notice and logs the error. The source stays due for the next
+scheduler tick. A second source that raises in that tick also stays due, without
+a second poll failure notice. A slow peer can delay the start of the next tick.
+An exception recording or delivering the notice appears on the same log line.
+If the health write fails, the tick ends. Once it commits, peers continue
+polling even if delivery or acknowledgment fails.
+
+Other due sources keep their normal polls, health notices and schedules. The
+engine runs its full cycle, including retries, acceptance lapses, release checks,
+the gap audit and delivery. A later failure is reported under its own component.
+On a tick with a raised poll, Cornicen skips engine and scheduler recovery and
+the deadman ping. A successful engine cycle still produces the usual status line.
+
+This isolation covers exceptions raised inside `poll()`. An exception while the
+engine reads a lazy record iterator can still fail the cycle. Polls share a
+database connection and must finish their transactions before returning. A poll
+that leaves an explicit transaction open can lose its writes in another poll's
+rollback or include later work in its transaction.
+
+A second source that raises may already have committed autocommit writes
+during its poll. Those writes survive rollback. Time spent delivering the
+first failure notice delays later polls and can move their retry deadlines,
+which start when each peer finishes polling.
 
 ## CVE List coverage check
 
