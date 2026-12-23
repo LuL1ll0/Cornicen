@@ -108,8 +108,8 @@
         <!-- Callout: what the feeds learn -->
         <text fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', Georgia, 'Times New Roman', serif">
           <tspan x="40" y="432">Whole public datasets come down.</tspan>
-          <tspan x="40" y="452">No product, version or CVE ID</tspan>
-          <tspan x="40" y="472">is sent up.</tspan>
+          <tspan x="40" y="452">The feeds are never asked about</tspan>
+          <tspan x="40" y="472">what you run.</tspan>
         </text>
 
         <!-- Callout: the urgency rule -->

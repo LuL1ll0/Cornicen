@@ -83,7 +83,7 @@ how the unknown section is sized: [how alerts are decided](docs/alerts.md).
 
 Cornicen downloads each feed whole, stores it, and matches every record against your watch list inside the container. A match that is on KEV, has SSVC Exploitation `active`, or has EPSS at or above the threshold is sent at once. The rest wait for the daily digest. A feed that can't be fetched or stops advancing raises its own notice. Every notification goes through an outbox that retries until the channel accepts it.
 
-The heavy lines are the only network traffic in a default install. Not drawn: the opt-in [latest-release checks](#watch-lists), which send a repository path to GitHub, and the optional [dead-man ping](#optional-monitoring).
+The heavy lines are the network traffic: feeds in, alerts out. The CVE List line includes the daily [coverage check](docs/alerts.md#cve-list-coverage-check), which reads public commit history and a few record files chosen independently of your watch list. Not drawn: the opt-in [latest-release checks](#watch-lists), which send a repository path to GitHub, and the optional [dead-man ping](#optional-monitoring).
 
 ## Where the data comes from
 
