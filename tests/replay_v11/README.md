@@ -555,6 +555,21 @@ Use a crash kind for a commit the harness should inject, and add a scenario
 when the commit has no replay coverage. Run
 `PYTHONPATH=src python3 -m unittest tests.test_crash_replay_recognition`.
 
+Recognition has four limits, none met by the product code today:
+
+- A skip entry for a function in `msrc_csaf.py`, `cisco_csaf.py` or
+  `csaf_directory.py` is overridden by the file-wide CSAF crash kind.
+- A transaction inside a nested function counts toward the enclosing
+  function's positions.
+- A function whose closing `):` sits at column zero cannot be parsed for
+  positions, and the recognition tests error.
+- A failure while restoring the backend after a scenario hides a pending
+  recognition error.
+
+`tests/crash_replay_review_legacy.py` is a frozen copy of the wrapper from
+before recognition existed. Only tests import it, and no test checks that it
+stays equal to that release.
+
 Known limits (v0.2.0)
 ---------------------
 
