@@ -134,7 +134,7 @@ class Scheduler:
         self._fetch_failures = {}
         self._normal_deadlines = {}
         self._unfinished_polls = {}
-        self._attempted_notice = None
+        self._attempted_notices = set()
         delay = self._epss_current_date_delay(self.clock())
         if delay is not None:
             self.next_poll['epss'] = self.monotonic() + delay
@@ -419,7 +419,7 @@ class Scheduler:
     def tick(self):
         self.component = 'scheduler'
         self._watch_apply_failed = False
-        self._attempted_notice = None
+        self._attempted_notices.clear()
         if self.engine.config.deadman_url is not None:
             self._collect_deadman()
         now = self.clock()
@@ -480,8 +480,8 @@ class Scheduler:
             cycle_options = {}
             if failed_poll_source is not None:
                 cycle_options.update(failed_poll_source=failed_poll_source)
-                if self._attempted_notice is not None:
-                    cycle_options.update(attempted_notice=self._attempted_notice)
+                if self._attempted_notices:
+                    cycle_options.update(attempted_notices=self._attempted_notices)
             if self.engine.release_checker is not None:
                 cycle_options.update(release_checks=False)
             if self.gap_audit is not None:
@@ -592,14 +592,14 @@ class Scheduler:
             if close_error is not None:
                 raise close_error
             self._deadman(deadman)
-        self._attempted_notice = None
+        self._attempted_notices.clear()
         return report
 
     def _flush(self):
-        if self._attempted_notice is None:
-            self.engine._flush()
+        if self._attempted_notices:
+            self.engine._flush(exclude_ids=self._attempted_notices)
         else:
-            self.engine._flush(exclude_id=self._attempted_notice)
+            self.engine._flush()
 
     def _log_inventory(self):
         watches = self.engine.watches
@@ -631,9 +631,16 @@ class Scheduler:
                 self.engine._health(component, 'unhealthy', CycleFailure(error_name, detail))
             recorded = True
             if poll_failure:
-                self._attempted_notice = self.engine._due_health_notice(component)
-                if self._attempted_notice is not None:
-                    self.engine._flush_health_notice(self._attempted_notice)
+                delivery_error = None
+                for row_id in self.engine._due_health_notices(component):
+                    self._attempted_notices.add(row_id)
+                    try:
+                        self.engine._flush_health_notice(row_id)
+                    except Exception as notice_error:
+                        if delivery_error is None:
+                            delivery_error = notice_error
+                if delivery_error is not None:
+                    raise delivery_error
             else:
                 self._flush()
         except Exception as health_error:
@@ -643,7 +650,7 @@ class Scheduler:
             entry['health_message'] = public_text(safe_message(health_error, self.engine.config.ntfy_token, self.engine.config.github_token, self.engine.config.deadman_url, self.engine.config.webhook_url, self.engine.config.webhook_secret),
                                                   inventory)
         if not poll_failure:
-            self._attempted_notice = None
+            self._attempted_notices.clear()
         self.output(json.dumps(entry, sort_keys=True))
         return recorded
 

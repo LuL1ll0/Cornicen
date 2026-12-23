@@ -69,12 +69,14 @@ resets the sequence. When GitHub defers a CVE List retry, Cornicen keeps the
 retry step and checks again at its normal polling deadline.
 
 If a poll raises, Cornicen immediately rolls back open work, records the source
-failure, delivers its new health notice and logs the error. The source stays due for the next
-scheduler tick. A second source that raises in that tick also stays due, without
-a second poll failure notice. A slow peer can delay the start of the next tick.
-An exception recording or delivering the notice appears on the same log line.
-If the health write fails, the tick ends. Once it commits, peers continue
-polling even if delivery or acknowledgment fails.
+failure, attempts the source's due health notices in oldest-first order and logs
+the error before polling peers. The source stays due for the next scheduler tick.
+A second source that raises in that tick also stays due, without a second poll
+failure notice. A slow peer can delay the start of the next tick.
+The same log line includes the first error recording or delivering a notice.
+If the health write fails, the tick ends. After it commits, Cornicen tries the
+remaining due notices and polls peers even if delivery or acknowledgment fails.
+Each notice attempted inline is excluded from later flushes in the same tick.
 
 Other due sources keep their normal polls, health notices and schedules. The
 engine runs its full cycle, including retries, acceptance lapses, release checks,
@@ -82,8 +84,8 @@ the gap audit and delivery. A later failure is reported under its own component.
 When a poll raises, Cornicen omits errors closing a peer's temporary spool from
 the log. On that tick, Cornicen skips engine and scheduler recovery and the
 deadman ping. A successful engine cycle still produces the usual status line.
-The status line counts the engine cycle's events and sends, excluding the inline
-poll notice.
+The status line counts the engine cycle's events and sends, excluding inline
+poll notices.
 
 This isolation covers exceptions raised inside `poll()`. An exception while the
 engine reads a lazy record iterator can still fail the cycle. Polls share a
@@ -92,8 +94,8 @@ that leaves an explicit transaction open can lose its writes in another poll's
 rollback or include later work in its transaction.
 
 A second source that raises may already have committed autocommit writes
-during its poll. Those writes survive rollback. Time spent delivering the
-first failure notice delays later polls and can move their retry deadlines,
+during its poll. Those writes survive rollback. Time spent on inline notice
+delivery delays later polls and can move their retry deadlines,
 which start when each peer finishes polling.
 
 ## CVE List coverage check

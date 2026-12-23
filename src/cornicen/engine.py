@@ -1419,17 +1419,14 @@ class Engine:
             body['acceptance_lapsed'] = dict(original, why=accept.lapse_reason(current))
             self._event(watch.id, entry.cve, 'acceptance lapsed', pair['episode'], body)
 
-    def _due_health_notice(self, source):
-        episode = self.store.get_meta(f'health_episode:{source}')
-        if episode is None:
-            return None
-        row = self.db.execute('SELECT * FROM outbox WHERE pair_key=? AND sent_at IS NULL',
-                              (_health_notice_key(source, episode),)).fetchone()
+    def _due_health_notices(self, source):
+        if self.store.get_meta(f'health_episode:{source}') is None:
+            return ()
+        rows = self.db.execute('SELECT * FROM outbox WHERE pair_key GLOB ? AND sent_at IS NULL ORDER BY id',
+                               (_health_notice_key(source, '*'),)).fetchall()
         now = self._now().isoformat()
-        if (row is not None and row['due_at'] <= now
-                and (not row['next_attempt_at'] or row['next_attempt_at'] <= now)):
-            return row['id']
-        return None
+        return tuple(row['id'] for row in rows if row['due_at'] <= now
+                     and (not row['next_attempt_at'] or row['next_attempt_at'] <= now))
 
     def _flush_health_notice(self, row_id):
         with self.store.transaction():
@@ -1437,7 +1434,7 @@ class Engine:
         if row is not None:
             deliver(self.store, self.notifier, self._now, [row], revalidate=self._delivery_rows)
 
-    def _flush(self, *, exclude_id=None):
+    def _flush(self, *, exclude_ids=()):
         now = self._now().isoformat()
         ids = self.db.execute('''SELECT id FROM outbox WHERE sent_at IS NULL AND dirty=1
             UNION SELECT id FROM outbox INDEXED BY outbox_ready WHERE sent_at IS NULL
@@ -1445,12 +1442,12 @@ class Engine:
         for offset in range(0, len(ids), 256):
             with self.store.transaction():
                 for queued in ids[offset:offset + 256]:
-                    if queued['id'] != exclude_id:
+                    if queued['id'] not in exclude_ids:
                         self._refresh_pending(queued['id'])
         ready = self.db.execute('''SELECT * FROM outbox INDEXED BY outbox_ready WHERE sent_at IS NULL
             AND max(due_at,coalesce(next_attempt_at,due_at))<=? ORDER BY id''', (now,)).fetchall()
-        if exclude_id is not None:
-            ready = [row for row in ready if row['id'] != exclude_id]
+        if exclude_ids:
+            ready = [row for row in ready if row['id'] not in exclude_ids]
         self.report.sent += deliver(self.store, self.notifier, self._now, ready,
                                     revalidate=self._delivery_rows,
                                     unknown_section=lambda: unknowns.section(
@@ -1478,7 +1475,7 @@ class Engine:
         return ready
 
     def run_cycle(self, ingests: Sequence[IngestResult], *, release_checks=True, after_ingest=None,
-                  failed_poll_source=None, attempted_notice=None) -> CycleReport:
+                  failed_poll_source=None, attempted_notices=()) -> CycleReport:
         self.report = self._pending_report
         self._pending_report = CycleReport()
         self._health_verdicts = {}
@@ -1512,10 +1509,10 @@ class Engine:
             self._acceptance_lapses()
         if after_ingest is not None:
             after_ingest()
-        if attempted_notice is None:
-            self._flush()
+        if attempted_notices:
+            self._flush(exclude_ids=attempted_notices)
         else:
-            self._flush(exclude_id=attempted_notice)
+            self._flush()
         if release_checks and self.release_checker is not None:
             self.release_checker.check(self)
         return self.report
