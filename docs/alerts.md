@@ -77,6 +77,9 @@ The same log line includes the first error recording or delivering a notice.
 If the health write fails, the tick ends. After it commits, Cornicen tries the
 remaining due notices and polls peers even if delivery or acknowledgment fails.
 Each notice attempted inline is excluded from later flushes in the same tick.
+Two limits: a due notice stored under the older health key format is sent by
+the engine's flush, after peers poll; and an error raised by the notifier
+itself schedules a retry without appearing on the poll's log line.
 
 Other due sources keep their normal polls, health notices and schedules. The
 engine runs its full cycle, including retries, acceptance lapses, release checks,
