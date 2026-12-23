@@ -353,7 +353,11 @@ class F3aTests(unittest.TestCase):
         self.assertTrue(self.db.execute("SELECT 1 FROM events WHERE type='new match'").fetchone())
 
     def test_unknown_before_delivery_can_resume_same_episode(self):
+        from unittest.mock import patch
+
         self.put()
+        original_id = self.db.execute('SELECT id FROM outbox WHERE sent_at IS NULL').fetchone()[0]
+        original_key = self.db.execute("SELECT key FROM events WHERE type='new match'").fetchone()[0]
         self.put(advisory('under_investigation'))
         pending = self.db.execute('SELECT * FROM outbox WHERE sent_at IS NULL').fetchone()
         kept = self.engine._revalidate(pending)
@@ -364,7 +368,24 @@ class F3aTests(unittest.TestCase):
         self.assertEqual(body['unclear'], {'evidence': json.loads(pending['body_json'])['evidence']})
         self.put()
         self.assertEqual(self.pair()['episode'], 1)
-        self.assertIsNotNone(self.db.execute('SELECT 1 FROM outbox WHERE sent_at IS NULL').fetchone())
+        recovered = self.engine._refresh_pending(original_id)
+        self.assertIsNotNone(recovered)
+        self.assertEqual(recovered['id'], original_id)
+        self.assertEqual([row[0] for row in self.db.execute("SELECT key FROM events WHERE type='new match'")],
+                         [original_key])
+        body = json.loads(recovered['body_json'])
+        self.assertEqual(body['state'], 'affected')
+        self.assertNotIn('unclear', body)
+        self.clock.now = instant(recovered['due_at'])
+        with patch.object(self.engine.notifier, 'send', wraps=self.engine.notifier.send) as send:
+            self.engine._flush()
+        send.assert_called_once()
+        item, = send.call_args.args[0].body['items']
+        self.assertEqual(item['key'], str(original_id))
+        self.assertEqual(item['reasons'], ('new match',))
+        self.assertEqual(item['body']['state'], 'affected')
+        self.assertNotIn('unclear', item['body'])
+        self.assertEqual(self.pair()['notified'], 1)
 
     def test_adapter_product_only_and_range_watch(self):
         self.put()

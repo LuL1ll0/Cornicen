@@ -18,10 +18,12 @@ If a new-match alert is still waiting when its affected match becomes unknown,
 it stays queued. The alert shows the current Match line, followed by
 “Was affected” with the last affected evidence saved for that alert and the
 message “can no longer tell; treat as affected until checked”. The digest shows
-the item in full. An active acceptance can still hold it, and a current KEV
-listing can make it urgent. If the match becomes affected again before
-delivery, the extra line drops away. If it clears before delivery, the waiting
-alert is removed.
+the item in full. Both an edit to your watch list and a matching-rule upgrade
+can produce this marked notice. An active acceptance can still hold it, and a
+current KEV listing can make it urgent. If KEV no longer lists the CVE, the
+waiting row drops the “KEV added” reason and keeps that reason's event key.
+If the match becomes affected again before delivery, the extra line drops
+away. If it clears before delivery, the waiting alert is removed.
 
 ## EPSS rises on a known match
 

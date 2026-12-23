@@ -478,19 +478,20 @@ class Engine:
         if not added:
             return
         if watch_id and kind != 'correction':
-            pending = self.db.execute('SELECT body_json FROM outbox WHERE pair_key=? AND sent_at IS NULL',
+            pending = self.db.execute('SELECT * FROM outbox WHERE pair_key=? AND sent_at IS NULL',
                                       (f'{watch_id}|{record_id}',)).fetchone()
-            previous = json.loads(pending[0]) if pending else {}
+            previous = json.loads(pending['body_json']) if pending else {}
             # queue replaces the body when reasons coalesce. Keep the hold's audit
             # context until revalidation decides whether it is active or lapsed.
             body = dict(body)
             for field in ('accepted', 'acceptance_lapsed'):
                 if field in previous:
                     body.setdefault(field, previous[field])
-            if body.get('state') != 'affected' and 'unclear' in previous:
-                body['unclear'] = previous['unclear']
-            elif body.get('state') == 'unknown' and previous.get('state') == 'affected':
-                body['unclear'] = {'evidence': previous.get('evidence')}
+            if kind == 'new match' or (pending and 'new match' in json.loads(pending['reasons_json'])):
+                if body.get('state') != 'affected' and 'unclear' in previous:
+                    body['unclear'] = previous['unclear']
+                elif body.get('state') == 'unknown' and previous.get('state') == 'affected':
+                    body['unclear'] = {'evidence': previous.get('evidence')}
         urgency = ('health' if kind in ('healthy', 'unhealthy') else
                    'urgent' if kind != 'release_behind' and watch_id and self._urgent(body, [kind]) else 'normal')
         now = self._now().isoformat()
@@ -1305,14 +1306,13 @@ class Engine:
         episode = body.get('episode', pair['episode'])
         body = self._body(watch, body['record_id'], result, route=route)
         body['episode'] = episode
-        stale_kev = False
+        reason_count = len(reasons)
         if unclear is not None:
             body['unclear'] = unclear
             if route != 'advisory':
                 # The pair's flag can lag an interrupted catalog evaluation.
                 pair = dict(pair, exploited=int(body['kev'] is not None))
             if not pair['exploited'] and 'KEV added' in reasons:
-                stale_kev = True
                 reasons.remove('KEV added')
                 if persist:
                     self.store.detach(row['id'], 'KEV added')
@@ -1363,7 +1363,7 @@ class Engine:
         if not persist:
             refreshed = dict(row, body_json=json.dumps(body), urgency=urgency, due_at=due,
                              next_attempt_at=next_attempt)
-            if stale_kev:
+            if unclear is not None and len(reasons) < reason_count:
                 refreshed['reasons_json'] = json.dumps(reasons)
             return refreshed
         self.db.execute('UPDATE outbox SET body_json=?,urgency=?,due_at=?,next_attempt_at=?,reasons_json=? WHERE id=?',
@@ -1389,14 +1389,19 @@ class Engine:
             watch = next(w for w in self.watches if w.id.casefold() == entry.watch.casefold())
             pair = self.db.execute('SELECT * FROM pairs WHERE watch_id=? AND record_id=?',
                                    (watch.id, entry.cve)).fetchone()
-            if not pair or not self._active(pair['state'], pair['exploited']):
+            if not pair:
                 continue
-            result = Result(State(pair['state']), bool(pair['exploited']), pair['evidence'], pair['confidence'])
+            pending = self.db.execute('SELECT * FROM outbox WHERE pair_key=? AND sent_at IS NULL',
+                                      (f'{watch.id}|{entry.cve}',)).fetchone()
+            exploited = bool(pair['exploited'])
+            if pair['state'] == 'unknown' and pending and 'new match' in json.loads(pending['reasons_json']):
+                exploited = self._json_row('kev', 'cve', entry.cve) is not None
+            if not self._active(pair['state'], exploited):
+                continue
+            result = Result(State(pair['state']), exploited, pair['evidence'], pair['confidence'])
             body = self._body(watch, entry.cve, result)
             body['episode'] = pair['episode']
-            pending = self.db.execute('SELECT body_json FROM outbox WHERE pair_key=? AND sent_at IS NULL',
-                                      (f'{watch.id}|{entry.cve}',)).fetchone()
-            held = json.loads(pending[0]).get('accepted', {}) if pending else {}
+            held = json.loads(pending['body_json']).get('accepted', {}) if pending else {}
             original = {key: held[key] for key in ('reason', 'until', 'version')} if held.get('held') else accept.detail(entry)
             body['acceptance_lapsed'] = dict(original, why=accept.lapse_reason(current))
             self._event(watch.id, entry.cve, 'acceptance lapsed', pair['episode'], body)

@@ -378,6 +378,112 @@ class WaitingAlertTests(unittest.TestCase):
                 self.assertEqual(stored['body_json'], initial['body_json'])
                 self.assertIsNotNone(stored['sent_at'])
 
+    def test_final_refresh_returns_stripped_crossing_with_live_kev(self):
+        self.start()
+        self.store.set_meta('baseline_complete', '')
+        ingest = self.ingest
+        with patch.object(self, 'ingest', lambda result: ingest(replace(result, origin=Origin.SNAPSHOT))):
+            self.cna(A)
+        self.assertEqual(self.pending(), [])
+        self.store.set_meta('baseline_complete', '1')
+        self.list_kev(False)
+        self.list_kev()
+        self.flush()
+        self.assertEqual(self.sent_reasons(), [(KEV,)])
+        self.list_kev(False)
+        self.engine.config = replace(self.engine.config, epss_crossing=True)
+        def epss(score):
+            self.ingest(IngestResult('epss', FetchStatus.COMPLETE, Origin.SCORES,
+                                     'fictional-scores', self.clock(), epss={CVE: (score, .91)},
+                                     epss_date=self.clock().date()))
+
+        epss(.02)
+        self.cna(U)
+        self.cna(A)
+        epss(.23)
+        delivery = self.engine._delivery_rows
+
+        def change_after_persisting_refresh(rows):
+            initial = self.row()
+            self.assertEqual(reasons(initial), (MATCH, 'epss_crossed'))
+            self.assertEqual(body(initial)['state'], A)
+            self.assertFalse(initial['dirty'])
+            self.cna(U)
+            self.list_kev()
+            before = self.db.total_changes
+            ready, = delivery(rows)
+            self.assertEqual(self.db.total_changes, before)
+            self.assertEqual(ready['urgency'], 'urgent')
+            self.assertTrue(body(ready)['kev'])
+            self.assertEqual(body(ready)['unclear'], {'evidence': body(initial)['evidence']})
+            self.assertEqual(reasons(ready), (MATCH,))
+            return [ready]
+
+        with patch.object(self.engine, '_delivery_rows', change_after_persisting_refresh):
+            self.flush()
+        self.assertEqual(self.sent_reasons(), [(KEV,), (MATCH,)])
+        self.assertNotIn('EPSS threshold crossed', item_text(self.items()[-1]))
+
+    def test_date_lapse_after_interrupted_withdrawal_has_no_lapse_reason(self):
+        self.start()
+        self.list_kev(False)
+        self.accept()
+        self.cna(A)
+        self.flush()
+        evidence = body(self.row())['evidence']
+        self.assertTrue(body(self.row())['accepted']['held'])
+        self.list_kev()
+        self.cna(U)
+        self.clock.now = self.clock().replace(month=2, day=2)
+        evaluate = self.engine._evaluate_kev
+
+        def interrupt(record, identity):
+            if identity == CVE:
+                raise ValueError('Fictional catalog evaluation interruption')
+            return evaluate(record, identity)
+
+        with patch.object(self.engine, '_evaluate_kev', interrupt):
+            self.engine.run_cycle((self.catalog(False),), release_checks=False)
+            self.assertEqual(self.pair()['exploited'], 1)
+            self.assertIsNone(self.engine._json_row('kev', 'cve', CVE))
+            self.digest()
+        item, = self.items()
+        self.assertEqual(item['body']['acceptance_lapsed']['why'], 'date passed')
+        self.assertEqual(item['body']['unclear'], {'evidence': evidence})
+        self.assertEqual((self.sent_reasons(), self.keys()),
+                         ([(MATCH,)], [(MATCH, 1), (KEV, 1)]))
+
+    def test_followup_merge_writes_no_mark_without_new_match(self):
+        self.start()
+        self.list_kev(False)
+        self.cna(A)
+        self.digest()
+        self.list_kev()
+        first = self.row()
+        self.assertEqual(reasons(first), (KEV,))
+        self.assertEqual(body(first)['state'], A)
+        self.cna(U)
+        self.accept()
+        self.clock.now = self.clock().replace(month=2, day=2)
+        self.engine._acceptance_lapses()
+        merged = self.row()
+        self.assertEqual(merged['id'], first['id'])
+        self.assertEqual(reasons(merged), (KEV, LAPSE))
+        self.assertEqual(body(merged)['state'], U)
+        self.assertNotIn('unclear', body(merged))
+        self.flush()
+        self.assertEqual(self.sent_reasons(), [(MATCH,), (KEV, LAPSE)])
+        self.assertNotIn('unclear', self.items()[-1]['body'])
+
+    def test_was_affected_evidence_strips_control_and_format_characters(self):
+        value = dict(name='Fictional Media', product=WATCH, version=VERSION,
+                     state=U, evidence='fictional current evidence',
+                     unclear={'evidence': 'fictional\n prior\u200b evidence'})
+        item = Notification('fictional-row', WATCH, CVE, (MATCH,), 'normal', value)
+        _, text, _, _ = render(item)
+        self.assertIn('Match: fictional current evidence — unknown\n'
+                      'Was affected: fictional prior evidence' + SUFFIX + '\n', text)
+
     def test_t9_marked_alert_and_fourth_digest_item_render_in_full(self):
         items, blocks = [], []
         for i in range(1, 6):
@@ -575,6 +681,9 @@ class WaitingAlertTests(unittest.TestCase):
                                  [] if scenario == 'delivered' else [(scenario,)])
                 keys = self.keys()
                 self.restart()
+                self.assertEqual(self.pair()['state'], N if scenario == CORRECTION else U)
+                self.assertEqual(self.pair()['notified'], int(scenario != CORRECTION))
+                self.assertIsNone(self.store.get_meta(f'matching_revision_retry:{CVE}'))
                 after = [dict(row) for row in self.pending()]
                 if scenario == KEV:
                     self.assertEqual(after[0]['dirty'], 1)

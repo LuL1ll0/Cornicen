@@ -522,6 +522,10 @@ and contains only these cycle hashes, with no separate provenance field.
 Regenerate it only with
 `PYTHONPATH=.build/v11/v0116/src:. python3 tests/replay_v11/cycle_capture.py --capture`
 using the pinned v0.1.16 tree; stdout is exactly the reference file's content.
+The database hashes for cycles 2–4 (zero-based) of
+`unsent_unknown_reactivation` were updated because the waiting alert now
+keeps its original row and event key through the unknown interval. Those hashes
+differ from the pinned v0.1.16 capture.
 Each configuration (absent adapters, all false, all true
 with unmet gates) checks every tick against that reference and separately
 checks the eighteen empty added tables and sole added meta key. Advisory JSON

@@ -324,7 +324,7 @@ A queued new match that read affected when its body was last saved stays queued
 when its applicability becomes unknown. Revalidation keeps the last affected
 evidence while applicability is unknown. Current facts determine urgency and
 whether an acceptance holds the alert. If KEV no longer lists the CVE, the
-alert drops the KEV added reason and retains that reason's event key. If the
+kept row drops the `KEV added` reason and retains that reason's event key. If the
 match becomes affected again before delivery, revalidation removes the mark.
 If it becomes not affected before delivery, the waiting alert is dropped.
 
@@ -367,8 +367,10 @@ https://www.cve.org/CVERecord?id=CVE-2026-1234
 When a waiting new match with saved affected evidence is sent as unknown, it
 shows `Was affected: <previous evidence> — can no longer tell; treat as affected
 until checked` directly below the current Match line. The evidence comes from
-the last queue write that saw the match as affected. A send-time refresh does
-not update that saved evidence. A digest shows any item with this line in full.
+the last queue write that saw the match as affected. Both an operator's own
+watch-list edit and a matching-rule upgrade can produce the marked notice. A
+send-time refresh does not update that saved evidence. A digest shows any item
+with this line in full.
 
 Full alerts with `new match` or `KEV added`, but no `correction` reason, can
 show two optional lines below the KEV listing. The CISA forensic triage line
