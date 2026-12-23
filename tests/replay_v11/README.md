@@ -507,7 +507,6 @@ reject the mutation; all three failed against the original comparison because
 it accepted their mutations.
 Test 56 covers 410 injection indices: 278 record, 36 alias, 64 enqueue, 32 ack.
 
-
 `v1_cycle_hashes.json` is a separate per-cycle reference derived from the
 v0.1.16 source copy after all 118 source/input hashes matched `capture.json`.
 It never updates `tests/replay/` or `tests/fixtures/v0116_frozen/`.
@@ -535,6 +534,22 @@ fields are inside the empty advisories table and are never projection material;
 `advisory_history:*` keys are forbidden. Production descriptors remain loaded;
 no fixture adapter or production factory is installed. Spies on factory,
 poll, audit, retry and HTTP transport plus a socket guard check zero activity.
+
+### Recognising commit sites
+
+The recognition tests run every replay v11 timeline, including the adapter
+families outside the F4 aggregate. They compare the observed transaction-site
+counts with `SITE_COUNTS` and require each `SKIPPED_SITES` entry to be reached.
+The inventory also replays an interrupted Debian export to reach settlement.
+
+If a transaction must be left outside crash injection, add one entry to
+`SKIPPED_SITES` with its repository-relative file, function, and the one-based
+position of its `.transaction()` call in that function. Specify the scenario
+families that skip it and give a short reason. Update `SITE_COUNTS` with the
+number of distinct sites the scenarios exercise in that file and function.
+Use a crash kind for a commit the harness should inject, and add a scenario
+when the commit has no replay coverage. Run
+`PYTHONPATH=src python3 -m unittest tests.test_crash_replay_recognition`.
 
 Known limits (v0.2.0)
 ---------------------
