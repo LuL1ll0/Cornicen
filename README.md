@@ -20,6 +20,7 @@ Cornicen is for homelabs and small networks. You tell it what you run. It watche
 ## Contents
 
 - [What an alert looks like](#what-an-alert-looks-like)
+- [How it works](#how-it-works)
 - [Where the data comes from](#where-the-data-comes-from)
 - [Quick start](#quick-start)
 - [Watch lists](#watch-lists)
@@ -75,6 +76,14 @@ Example player (fictional player 8.2.90): 2 — 2 product only
 
 When a known match alerts again on an EPSS rise, what the SSVC line means, and
 how the unknown section is sized: [how alerts are decided](docs/alerts.md).
+
+## How it works
+
+![Three public feeds flow into one container, are matched against your watch list, and alerts leave through an outbox to ntfy.](docs/how-it-works.svg)
+
+Cornicen downloads each feed whole, stores it, and matches every record against your watch list inside the container. A match that is on KEV, has SSVC Exploitation `active`, or has EPSS at or above the threshold is sent at once. The rest wait for the daily digest. A feed that can't be fetched or stops advancing raises its own notice. Every notification goes through an outbox that retries until the channel accepts it.
+
+The heavy lines are the only network traffic in a default install. Not drawn: the opt-in [latest-release checks](#watch-lists), which send a repository path to GitHub, and the optional [dead-man ping](#optional-monitoring).
 
 ## Where the data comes from
 
