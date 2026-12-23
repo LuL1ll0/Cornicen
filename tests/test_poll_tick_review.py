@@ -23,7 +23,7 @@ RECORD = {
     'cveMetadata': {'cveId': CVE, 'state': 'PUBLISHED'},
     'containers': {'cna': {'affected': [{
         'vendor': 'fictional', 'product': 'fictional player', 'defaultStatus': 'unaffected',
-        'versions': [{'version': '8.0.0', 'lessThan': '8.3.0',
+        'versions': [{'version': '8.0.0', 'lessThan': '8.2.99',
                       'versionType': 'semver', 'status': 'affected'}],
     }]}},
 }
