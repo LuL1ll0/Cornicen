@@ -540,13 +540,17 @@ poll, audit, retry and HTTP transport plus a socket guard check zero activity.
 The recognition tests run every replay v11 timeline, including the adapter
 families outside the F4 aggregate. They compare the observed transaction-site
 counts with `SITE_COUNTS` and require each `SKIPPED_SITES` entry to be reached.
-The inventory also replays an interrupted Debian export to reach settlement.
+The inventory also replays interrupted actions to reach Debian settlement,
+Cisco and MSRC staged-container recovery, and Debian and Synology rebaseline
+writes made during retry.
 
 If a transaction must be left outside crash injection, add one entry to
 `SKIPPED_SITES` with its repository-relative file, function, and the one-based
 position of its `.transaction()` call in that function. Specify the scenario
-families that skip it and give a short reason. Update `SITE_COUNTS` with the
-number of distinct sites the scenarios exercise in that file and function.
+families that skip it and give a non-empty, non-whitespace reason that names
+what the site writes. The phrase “not yet crashed” marks a site waiting for
+later work. Update `SITE_COUNTS` with the number of distinct sites the
+scenarios exercise in that file and function.
 Use a crash kind for a commit the harness should inject, and add a scenario
 when the commit has no replay coverage. Run
 `PYTHONPATH=src python3 -m unittest tests.test_crash_replay_recognition`.

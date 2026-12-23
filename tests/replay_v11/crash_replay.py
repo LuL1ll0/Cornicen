@@ -27,112 +27,125 @@ from cornicen.adapterstore import AdapterStore, instant, stamp
 from tests.replay_v11.fixture_adapter import ValidationBackend
 
 
-SKIPPED_SITES = {
-    ('src/cornicen/adapterstore.py', '_accept_batch', 1):
-        (('foundation', 'github'), 'batch acceptance and cursor commit; not yet crashed'),
-    ('src/cornicen/adapterstore.py', '_audit_observation', 1):
-        (('cisco', 'foundation', 'github', 'msrc'), 'resource audit clock; not yet crashed'),
-    ('src/cornicen/adapterstore.py', '_clear_reappeared', 1):
-        (('msrc',), 'clear absence acknowledgements; not yet crashed'),
-    ('src/cornicen/adapterstore.py', '_defaults', 1):
-        (('cisco', 'foundation', 'github', 'msrc'), 'default health dimensions; not yet crashed'),
-    ('src/cornicen/adapterstore.py', '_process_resources', 1):
-        (('cisco', 'foundation', 'github', 'msrc'), 'record audit clock; not yet crashed'),
-    ('src/cornicen/adapterstore.py', '_process_resources', 2):
-        (('foundation', 'github'), 'validated resource cache; not yet crashed'),
-    ('src/cornicen/adapterstore.py', 'dimension', 1):
-        (('cisco', 'foundation', 'github', 'msrc'), 'health dimension write; not yet crashed'),
-    ('src/cornicen/adapterstore.py', 'dispatch', 2):
-        (('cisco', 'github', 'msrc'), 'clear dispatch retry after independent poll; not yet crashed'),
-    ('src/cornicen/adapterstore.py', 'dispatch', 3):
-        (('cisco', 'github', 'msrc'), 'clear dispatch retry after resource processing; not yet crashed'),
-    ('src/cornicen/adapterstore.py', 'ensure', 1):
-        (('cisco', 'foundation', 'github', 'msrc'), 'initialize adapter cutoff; not yet crashed'),
-    ('src/cornicen/adapterstore.py', 'finish_cycle', 1):
-        (('cisco', 'github', 'msrc'), 'complete independent baseline; not yet crashed'),
-    ('src/cornicen/adapterstore.py', 'finish_cycle', 2):
-        (('cisco', 'foundation', 'github', 'msrc'), 'publish cycle health; not yet crashed'),
-    ('src/cornicen/adapterstore.py', 'gap', 1):
-        (('cisco', 'foundation', 'msrc'), 'gap ledger write; not yet crashed'),
-    ('src/cornicen/adapterstore.py', 'pin_baseline_member', 1):
-        (('msrc',), 'late baseline member pin; not yet crashed'),
-    ('src/cornicen/adapterstore.py', 'process', 1):
-        (('cisco', 'github', 'msrc'), 'complete independent baseline after processing; not yet crashed'),
-    ('src/cornicen/adapterstore.py', 'quarantine', 1):
-        (('cisco', 'foundation', 'msrc'), 'quarantine upsert; not yet crashed'),
-    ('src/cornicen/adapterstore.py', 'reconcile_required', 1):
-        (('cisco', 'github', 'msrc'), 'required resource reconciliation; not yet crashed'),
-    ('src/cornicen/adapterstore.py', 'release_baseline_hold', 1):
-        (('msrc',), 'release baseline summary hold; not yet crashed'),
-    ('src/cornicen/adapterstore.py', 'restore_health', 1):
-        (('cisco', 'foundation', 'github', 'msrc'), 'restore persisted health; not yet crashed'),
-    ('src/cornicen/adapterstore.py', 'retry', 1):
-        (('cisco', 'foundation', 'github', 'msrc'), 'retry deadline and attempt count; not yet crashed'),
-    ('src/cornicen/adapterstore.py', 'set_baseline_hold', 1):
-        (('msrc',), 'place baseline summary hold; not yet crashed'),
-    ('src/cornicen/adapterstore.py', 'stage_members', 1):
-        (('foundation', 'github'), 'staged container registration; not yet crashed'),
-    ('src/cornicen/engine.py', '_evaluate', 1):
-        (('cisco', 'debian', 'foundation', 'github', 'msrc'), 'outer advisory evaluation savepoint; not yet crashed'),
-    ('src/cornicen/engine.py', '_flush', 1):
-        (('cisco', 'debian', 'foundation', 'github', 'msrc'), 'refresh pending outbox rows; not yet crashed'),
-    ('tests/replay_v11/fixture_adapter.py', 'action', 1):
-        (('foundation',), 'outer fixture ingest commit; not yet crashed'),
-    ('src/cornicen/sources/github_advisories.py', 'set_hold', 1):
-        (('github',), 'persist rate-limit hold; not yet crashed'),
-    ('tests/replay_v11/osv_backend.py', 'action', 1):
-        (('debian',), 'outer fixture ingest commit; not yet crashed'),
-}
+def unique_entries(name, entries):
+    result = {}
+    for key, value in entries:
+        if key in result:
+            raise AssertionError(f'{name}: duplicate entry {key}')
+        result[key] = value
+    return result
 
-SITE_COUNTS = {
-    ('src/cornicen/adapterstore.py', '_accept_batch'): 1,
-    ('src/cornicen/adapterstore.py', '_audit_observation'): 1,
-    ('src/cornicen/adapterstore.py', '_clear_reappeared'): 1,
-    ('src/cornicen/adapterstore.py', '_defaults'): 1,
-    ('src/cornicen/adapterstore.py', '_process_resources'): 2,
-    ('src/cornicen/adapterstore.py', 'commit_staged'): 3,
-    ('src/cornicen/adapterstore.py', 'dimension'): 1,
-    ('src/cornicen/adapterstore.py', 'dispatch'): 2,
-    ('src/cornicen/adapterstore.py', 'ensure'): 1,
-    ('src/cornicen/adapterstore.py', 'finish_cycle'): 2,
-    ('src/cornicen/adapterstore.py', 'gap'): 1,
-    ('src/cornicen/adapterstore.py', 'pin_baseline_member'): 1,
-    ('src/cornicen/adapterstore.py', 'process'): 1,
-    ('src/cornicen/adapterstore.py', 'quarantine'): 1,
-    ('src/cornicen/adapterstore.py', 'reconcile_required'): 1,
-    ('src/cornicen/adapterstore.py', 'release_baseline_hold'): 1,
-    ('src/cornicen/adapterstore.py', 'restore_health'): 1,
-    ('src/cornicen/adapterstore.py', 'retry'): 1,
-    ('src/cornicen/adapterstore.py', 'set_baseline_hold'): 1,
-    ('src/cornicen/adapterstore.py', 'settle_debian'): 1,
-    ('src/cornicen/adapterstore.py', 'stage_members'): 1,
-    ('src/cornicen/advisoryidentity.py', 'link'): 1,
-    ('src/cornicen/engine.py', '_evaluate'): 1,
-    ('src/cornicen/engine.py', '_flush'): 1,
-    ('src/cornicen/engine.py', '_isolated'): 1,
-    ('src/cornicen/engine.py', 'commit_advisory'): 1,
-    ('src/cornicen/engine.py', 'observe_unknown_advisory'): 1,
-    ('src/cornicen/outbox.py', 'deliver'): 1,
-    ('src/cornicen/sources/csaf_directory.py', '_container'): 1,
-    ('src/cornicen/sources/csaf_directory.py', 'charge'): 1,
-    ('src/cornicen/sources/csaf_directory.py', 'commit_generation'): 1,
-    ('src/cornicen/sources/csaf_directory.py', 'observe_listing'): 1,
-    ('src/cornicen/sources/csaf_directory.py', 'record_failure'): 1,
-    ('src/cornicen/sources/csaf_directory.py', 'record_success'): 1,
-    ('src/cornicen/sources/csaf_directory.py', 'set_hold'): 1,
-    ('src/cornicen/sources/csaf_directory.py', 'set_metadata'): 1,
-    ('src/cornicen/sources/github_advisories.py', 'charge'): 1,
-    ('src/cornicen/sources/github_advisories.py', 'check_detail'): 1,
-    ('src/cornicen/sources/github_advisories.py', 'set_hold'): 1,
-    ('src/cornicen/sources/github_advisories.py', 'set_pages'): 1,
-    ('src/cornicen/sources/github_advisories.py', 'set_repo_id'): 1,
-    ('src/cornicen/sources/osv_debian.py', '_pass'): 1,
-    ('src/cornicen/sources/osv_debian.py', 'attempt'): 1,
-    ('src/cornicen/sources/osv_debian.py', 'poll'): 1,
-    ('src/cornicen/sources/synology_rss.py', 'observe_build'): 1,
-    ('tests/replay_v11/fixture_adapter.py', 'action'): 1,
-    ('tests/replay_v11/osv_backend.py', 'action'): 1,
-}
+
+SKIPPED_SITES = unique_entries('SKIPPED_SITES', (
+    (('src/cornicen/adapterstore.py', '_accept_batch', 1),
+     (('foundation', 'github'), 'batch acceptance and cursor commit; not yet crashed')),
+    (('src/cornicen/adapterstore.py', '_audit_observation', 1),
+     (('cisco', 'foundation', 'github', 'msrc'), 'resource audit clock; not yet crashed')),
+    (('src/cornicen/adapterstore.py', '_clear_reappeared', 1),
+     (('msrc',), 'clear absence acknowledgements; not yet crashed')),
+    (('src/cornicen/adapterstore.py', '_defaults', 1),
+     (('cisco', 'foundation', 'github', 'msrc'), 'default health dimensions; not yet crashed')),
+    (('src/cornicen/adapterstore.py', '_process_resources', 1),
+     (('cisco', 'foundation', 'github', 'msrc'), 'record audit clock; not yet crashed')),
+    (('src/cornicen/adapterstore.py', '_process_resources', 2),
+     (('foundation', 'github'), 'validated resource cache; not yet crashed')),
+    (('src/cornicen/adapterstore.py', 'dimension', 1),
+     (('cisco', 'foundation', 'github', 'msrc'), 'health dimension write; not yet crashed')),
+    (('src/cornicen/adapterstore.py', 'dispatch', 2),
+     (('cisco', 'github', 'msrc'), 'clear dispatch retry after independent poll; not yet crashed')),
+    (('src/cornicen/adapterstore.py', 'dispatch', 3),
+     (('cisco', 'github', 'msrc'), 'clear dispatch retry after resource processing; not yet crashed')),
+    (('src/cornicen/adapterstore.py', 'ensure', 1),
+     (('cisco', 'foundation', 'github', 'msrc'), 'initialize adapter cutoff; not yet crashed')),
+    (('src/cornicen/adapterstore.py', 'finish_cycle', 1),
+     (('cisco', 'github', 'msrc'), 'complete independent baseline; not yet crashed')),
+    (('src/cornicen/adapterstore.py', 'finish_cycle', 2),
+     (('cisco', 'foundation', 'github', 'msrc'), 'publish cycle health; not yet crashed')),
+    (('src/cornicen/adapterstore.py', 'gap', 1),
+     (('cisco', 'foundation', 'msrc'), 'gap ledger write; not yet crashed')),
+    (('src/cornicen/adapterstore.py', 'pin_baseline_member', 1),
+     (('msrc',), 'late baseline member pin; not yet crashed')),
+    (('src/cornicen/adapterstore.py', 'process', 1),
+     (('cisco', 'github', 'msrc'), 'complete independent baseline after processing; not yet crashed')),
+    (('src/cornicen/adapterstore.py', 'quarantine', 1),
+     (('cisco', 'foundation', 'msrc'), 'quarantine upsert; not yet crashed')),
+    (('src/cornicen/adapterstore.py', 'reconcile_required', 1),
+     (('cisco', 'github', 'msrc'), 'required resource reconciliation; not yet crashed')),
+    (('src/cornicen/adapterstore.py', 'release_baseline_hold', 1),
+     (('msrc',), 'release baseline summary hold; not yet crashed')),
+    (('src/cornicen/adapterstore.py', 'resume', 1),
+     (('cisco', 'msrc'), 'mark an invalid staged container as failed; not yet crashed')),
+    (('src/cornicen/adapterstore.py', 'restore_health', 1),
+     (('cisco', 'foundation', 'github', 'msrc'), 'restore persisted health; not yet crashed')),
+    (('src/cornicen/adapterstore.py', 'retry', 1),
+     (('cisco', 'foundation', 'github', 'msrc'), 'retry deadline and attempt count; not yet crashed')),
+    (('src/cornicen/adapterstore.py', 'set_baseline_hold', 1),
+     (('msrc',), 'place baseline summary hold; not yet crashed')),
+    (('src/cornicen/adapterstore.py', 'stage_members', 1),
+     (('foundation', 'github'), 'staged container registration; not yet crashed')),
+    (('src/cornicen/engine.py', '_evaluate', 1),
+     (('cisco', 'debian', 'foundation', 'github', 'msrc'), 'outer advisory evaluation savepoint; not yet crashed')),
+    (('src/cornicen/engine.py', '_flush', 1),
+     (('cisco', 'debian', 'foundation', 'github', 'msrc'), 'refresh pending outbox rows; not yet crashed')),
+    (('tests/replay_v11/fixture_adapter.py', 'action', 1),
+     (('foundation',), 'outer fixture ingest commit; not yet crashed')),
+    (('src/cornicen/sources/github_advisories.py', 'set_hold', 1),
+     (('github',), 'persist rate-limit hold; not yet crashed')),
+    (('tests/replay_v11/osv_backend.py', 'action', 1),
+     (('debian',), 'outer fixture ingest commit; not yet crashed')),
+))
+
+SITE_COUNTS = unique_entries('SITE_COUNTS', (
+    (('src/cornicen/adapterstore.py', '_accept_batch'), 1),
+    (('src/cornicen/adapterstore.py', '_audit_observation'), 1),
+    (('src/cornicen/adapterstore.py', '_clear_reappeared'), 1),
+    (('src/cornicen/adapterstore.py', '_defaults'), 1),
+    (('src/cornicen/adapterstore.py', '_process_resources'), 2),
+    (('src/cornicen/adapterstore.py', 'commit_staged'), 3),
+    (('src/cornicen/adapterstore.py', 'dimension'), 1),
+    (('src/cornicen/adapterstore.py', 'dispatch'), 2),
+    (('src/cornicen/adapterstore.py', 'ensure'), 1),
+    (('src/cornicen/adapterstore.py', 'finish_cycle'), 2),
+    (('src/cornicen/adapterstore.py', 'gap'), 1),
+    (('src/cornicen/adapterstore.py', 'pin_baseline_member'), 1),
+    (('src/cornicen/adapterstore.py', 'process'), 1),
+    (('src/cornicen/adapterstore.py', 'quarantine'), 1),
+    (('src/cornicen/adapterstore.py', 'rebaseline'), 1),
+    (('src/cornicen/adapterstore.py', 'reconcile_required'), 1),
+    (('src/cornicen/adapterstore.py', 'release_baseline_hold'), 1),
+    (('src/cornicen/adapterstore.py', 'resume'), 1),
+    (('src/cornicen/adapterstore.py', 'restore_health'), 1),
+    (('src/cornicen/adapterstore.py', 'retry'), 1),
+    (('src/cornicen/adapterstore.py', 'set_baseline_hold'), 1),
+    (('src/cornicen/adapterstore.py', 'settle_debian'), 1),
+    (('src/cornicen/adapterstore.py', 'stage_members'), 1),
+    (('src/cornicen/advisoryidentity.py', 'link'), 1),
+    (('src/cornicen/engine.py', '_evaluate'), 1),
+    (('src/cornicen/engine.py', '_flush'), 1),
+    (('src/cornicen/engine.py', '_isolated'), 1),
+    (('src/cornicen/engine.py', 'commit_advisory'), 1),
+    (('src/cornicen/engine.py', 'observe_unknown_advisory'), 1),
+    (('src/cornicen/outbox.py', 'deliver'), 1),
+    (('src/cornicen/sources/csaf_directory.py', '_container'), 1),
+    (('src/cornicen/sources/csaf_directory.py', 'charge'), 1),
+    (('src/cornicen/sources/csaf_directory.py', 'commit_generation'), 1),
+    (('src/cornicen/sources/csaf_directory.py', 'observe_listing'), 1),
+    (('src/cornicen/sources/csaf_directory.py', 'record_failure'), 1),
+    (('src/cornicen/sources/csaf_directory.py', 'record_success'), 1),
+    (('src/cornicen/sources/csaf_directory.py', 'set_hold'), 1),
+    (('src/cornicen/sources/csaf_directory.py', 'set_metadata'), 1),
+    (('src/cornicen/sources/github_advisories.py', 'charge'), 1),
+    (('src/cornicen/sources/github_advisories.py', 'check_detail'), 1),
+    (('src/cornicen/sources/github_advisories.py', 'set_hold'), 1),
+    (('src/cornicen/sources/github_advisories.py', 'set_pages'), 1),
+    (('src/cornicen/sources/github_advisories.py', 'set_repo_id'), 1),
+    (('src/cornicen/sources/osv_debian.py', '_pass'), 1),
+    (('src/cornicen/sources/osv_debian.py', 'attempt'), 1),
+    (('src/cornicen/sources/osv_debian.py', 'poll'), 1),
+    (('src/cornicen/sources/synology_rss.py', 'observe_build'), 1),
+    (('tests/replay_v11/fixture_adapter.py', 'action'), 1),
+    (('tests/replay_v11/osv_backend.py', 'action'), 1),
+))
 
 
 class Crash(BaseException):
@@ -149,11 +162,19 @@ def source_file(filename):
 @cache
 def transaction_ordinals(code):
     lines, start = inspect.getsourcelines(code)
+    source = dedent(''.join(lines))
     calls = sorted((node.lineno, node.col_offset)
-                   for node in ast.walk(ast.parse(dedent(''.join(lines))))
+                   for node in ast.walk(ast.parse(source))
                    if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
                    and node.func.attr == 'transaction')
-    return {start + line - 1: ordinal for ordinal, (line, _) in enumerate(calls, 1)}
+    indents = [len(original) - len(trimmed)
+               for original, trimmed in zip(lines, source.splitlines(keepends=True))]
+    ordinals = {(start + line - 1, column + indents[line - 1]): ordinal
+                for ordinal, (line, column) in enumerate(calls, 1)}
+    # co_positions provides one position per two-byte instruction, including
+    # inline caches where the caller's instruction pointer may be suspended.
+    return {2 * index: ordinals.get((line, column))
+            for index, (line, _, column, _) in enumerate(code.co_positions())}
 
 
 class CommitInventory:
@@ -177,7 +198,7 @@ class CommitInventory:
         if len(sites) > expected:
             return f'{label}: expected {expected} transaction sites, observed {len(sites)}'
         if kind is None:
-            ordinal = transaction_ordinals(code).get(frame.f_lineno)
+            ordinal = transaction_ordinals(code).get(frame.f_lasti)
             skip = file, function, ordinal
             families, _ = SKIPPED_SITES.get(skip, ((), ''))
             if family not in families:
@@ -204,8 +225,36 @@ class CommitInventory:
             raise AssertionError('\n'.join(errors))
 
 
+def crash_kind(file, function, family):
+    adapter = file == 'src/cornicen/adapterstore.py'
+    engine = file == 'src/cornicen/engine.py'
+    if file == 'src/cornicen/outbox.py' and function == 'deliver':
+        return 'ack'
+    if file == 'src/cornicen/advisoryidentity.py' and function == 'link':
+        return 'alias'
+    if family == 'debian' and (adapter or file == 'src/cornicen/sources/osv_debian.py'):
+        return 'debian_' + function
+    if family == 'synology' and (
+            adapter or (engine and function in ('_evaluate', '_flush'))
+            or (file == 'src/cornicen/sources/synology_rss.py' and function == 'observe_build')):
+        return 'synology_' + function
+    if (adapter and function == 'commit_staged'
+            or engine and function in ('commit_advisory', '_isolated', 'observe_unknown_advisory')):
+        return 'record'
+    if family in ('cisco', 'msrc') and (
+            file in ('src/cornicen/sources/msrc_csaf.py', 'src/cornicen/sources/cisco_csaf.py',
+                     'src/cornicen/sources/csaf_directory.py')
+            or (adapter and function in ('stage_members', '_accept_batch', '_finish_index',
+                                         'rebaseline', '_acknowledge_rebaseline'))):
+        return family + '_' + function
+    if (family == 'github' and file == 'src/cornicen/sources/github_advisories.py'
+            and function != 'set_hold'):
+        return 'github_' + function
+    return None
+
+
 def run_all():
-    from tests.replay_v11.harness import SCENARIOS
+    from tests.replay_v11.harness import SCENARIOS, load_timeline
 
     inventory = CommitInventory()
     names = sorted(path.name.removesuffix('.input.jsonl') for path in SCENARIOS.glob('*.input.jsonl'))
@@ -214,6 +263,20 @@ def run_all():
     staged = [index for index, point in enumerate(runs['debian_exports'].points)
               if point.startswith('debian_stage_members:') and point.endswith(':after')]
     run('debian_exports', staged[1], inventory=inventory)
+    # The retried CSAF polls exercise the recovery write for invalid staged containers.
+    for name, family in (('csaf', 'msrc'), ('cisco_platform', 'cisco')):
+        staged = next(index for index, point in enumerate(runs[name].points)
+                      if point.startswith(f'{family}_stage_members:') and point.endswith(':after'))
+        run(name, staged, inventory=inventory)
+    # Repeating an already committed rebaseline uses the accepted enumeration.
+    for name, family in (('debian_exports', 'debian'), ('synology_t3t4', 'synology')):
+        command_tick = next(row['t'] for row in load_timeline(name)
+                            if row.get('command') == ['adapter', 'rebaseline', family])
+        replay = runs[name]
+        accepted = next(index for index, (point, tick) in enumerate(zip(replay.points, replay.point_ticks))
+                        if tick == command_tick and point.startswith(f'{family}__accept_batch:')
+                        and point.endswith(':after'))
+        run(name, accepted, inventory=inventory)
     inventory.check_complete()
     return runs
 
@@ -256,6 +319,7 @@ def run(name, crash_index=None, *, inventory=None):
     deliveries = []
     survived_stages = 0
     active = False
+    recognising = False
     active_tick = None
     point_ticks = []
     crashed = False
@@ -294,20 +358,10 @@ def run(name, crash_index=None, *, inventory=None):
     @contextmanager
     def boundary(store):
         frame = sys._getframe(2)  # contextlib.__enter__ -> transaction caller
-        file, function, line = Path(frame.f_code.co_filename).name, frame.f_code.co_name, frame.f_lineno
-        site = f'{file}/{function}/{line}'
-        kind = ('ack' if file == 'outbox.py' and function == 'deliver' else
-                'alias' if file == 'advisoryidentity.py' else
-                'record' if function in ('commit_advisory', 'commit_staged', '_isolated', 'observe_unknown_advisory')
-                else (('cisco_' if cisco else 'msrc_') + function if (msrc or cisco) and (file in ('msrc_csaf.py', 'cisco_csaf.py', 'csaf_directory.py') or function in ('stage_members','_accept_batch','_finish_index','rebaseline','_acknowledge_rebaseline')) else 'github_' + function if github and file == 'github_advisories.py' and function != 'set_hold' else None))
-        if debian and (file == 'osv_debian.py' or file == 'adapterstore.py'):
-            kind = 'debian_' + function
-        if synology and (kind is None or file == 'adapterstore.py'):
-            # _accept_batch covers the cursor and accepted retention summary.
-            # commit_staged covers the PARTIAL retention write in the same commit.
-            # observe_build covers synology:last_build and synology:diagnostics together.
-            kind = 'synology_' + function
-        if active:
+        file, function = source_file(frame.f_code.co_filename), frame.f_code.co_name
+        site = f'{Path(file).name}/{function}/{frame.f_lineno}'
+        kind = crash_kind(file, function, family)
+        if recognising:
             error = inventory.observe(name, family, frame, kind)
             if error:
                 # Let existing corruption controls exercise the replay invariants.
@@ -317,14 +371,14 @@ def run(name, crash_index=None, *, inventory=None):
             hit(kind, site, 'before')
         with transaction(store) as db:
             yield db
-        if (debian or synology) and file == 'adapterstore.py' and function == 'retry':
+        if (debian or synology) and file == 'src/cornicen/adapterstore.py' and function == 'retry':
             values = frame.f_locals
             adapter, source, resource = values['self'], values['source'], values['resource']
             row = adapter.db.execute('SELECT attempts,next_attempt_at FROM adapter_retries WHERE source=? AND resource=?', (source, resource)).fetchone()
             key = source, resource
             witnessed[key] = witnessed.get(key, 0) + 1
             failures[adapter.directory, source, resource] = (row['attempts'], row['next_attempt_at'], values['tick'])
-        if github and file == 'github_advisories.py':
+        if github and file == 'src/cornicen/sources/github_advisories.py':
             values = frame.f_locals
             if function == 'charge':
                 tick = values['tick']
@@ -381,9 +435,9 @@ def run(name, crash_index=None, *, inventory=None):
                     self.store.connection.execute('SELECT * FROM adapter_retries')}
 
         def action(self, row):
-            nonlocal active, active_tick, survived_stages
+            nonlocal active, active_tick, recognising, survived_stages
             active_tick = row['t']
-            active = 'cycle' in row or 'command' in row
+            recognising = active = 'cycle' in row or 'command' in row
             pending, ingests = deepcopy(self.pending), list(self.ingests)
             before = self.retry_counts()
             accounting_before = len(accounting_writes)
@@ -391,6 +445,7 @@ def run(name, crash_index=None, *, inventory=None):
             try:
                 super().action(row)
             except Crash:
+                recognising = False
                 active = False
                 interrupted_accounting.extend(accounting_writes[accounting_before:])
                 # Only retry increments that survived the interrupted action's
@@ -413,9 +468,10 @@ def run(name, crash_index=None, *, inventory=None):
                 self.store.migrate()
                 self.start_engine()
                 self.pending, self.ingests = pending, ingests
+                recognising = True
                 super().action(row)
             finally:
-                active = False
+                recognising = active = False
                 if self.engine is not None:
                     self.remember_inert_crossings()
 
@@ -504,9 +560,13 @@ def run(name, crash_index=None, *, inventory=None):
                 patch.object(AdapterStore, 'retry', record_retry), \
                 patch.object(RecordingNotifier, 'send', record_send):
             result = h.run_scenario(name)
-    except Exception as error:
+    except BaseException as error:
         if recognition_errors:
-            raise AssertionError('\n'.join([*sorted(recognition_errors), str(error)])) from error
+            if isinstance(error, Exception):
+                raise AssertionError('\n'.join([*sorted(recognition_errors), str(error)])) from error
+            diagnostic = AssertionError('\n'.join(sorted(recognition_errors)))
+            diagnostic.__cause__ = error.__cause__ or error.__context__
+            error.__cause__ = diagnostic
         raise
     finally:
         h.register_backend(previous)

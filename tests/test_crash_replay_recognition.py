@@ -132,3 +132,78 @@ class CrashReplayRecognitionTests(unittest.TestCase):
         for name, replay in runs.items():
             with self.subTest(scenario=name):
                 self.assertEqual(point_digest(replay.points), POINT_DIGESTS[name])
+
+    def test_additional_adapter_timelines_through_crash_wrapper(self):
+        for name in ('csaf_inventory', 'synology_boundary_empty',
+                     'synology_boundary_html', 'synology_boundary_malformed'):
+            with self.subTest(scenario=name):
+                replay = crash_replay.run(name)
+                expected = harness.load_expected(name)
+                harness.assert_notifications(replay.result, expected)
+                for row in expected:
+                    harness.assert_line(replay.result, row, expected)
+
+    def test_unlisted_skip_is_rejected_when_site_count_matches(self):
+        key = ('src/cornicen/sources/github_advisories.py', 'set_hold', 1)
+        skips = crash_replay.SKIPPED_SITES.copy()
+        del skips[key]
+        with patch.object(crash_replay, 'SKIPPED_SITES', skips):
+            with self.assertRaisesRegex(AssertionError, r'github_.*set_hold.*unrecognised skip'):
+                crash_replay.run('github_empty')
+
+    def test_skip_entry_with_empty_family_list_is_rejected(self):
+        key = ('fictional_media.py', 'fictional_skip', 1)
+        skips = crash_replay.SKIPPED_SITES | {key: ((), 'Write fictional fixture state')}
+        with patch.object(crash_replay, 'SKIPPED_SITES', skips):
+            with self.assertRaisesRegex(AssertionError, r'unreached skip entry .*fictional_skip.*no families'):
+                run_suite()
+
+    def test_inventory_interrupts_the_second_debian_stage(self):
+        points = [
+            'debian_stage_members:fictional_media.py/stage/1:before',
+            'debian_stage_members:fictional_media.py/stage/1:after',
+            'debian_stage_members:fictional_media.py/stage/2:before',
+            'debian_stage_members:fictional_media.py/stage/2:after',
+        ]
+
+        def replay(name, crash_index=None, *, inventory=None):
+            family = {'csaf': 'msrc', 'cisco_platform': 'cisco',
+                      'synology_t3t4': 'synology'}.get(name, 'debian')
+            stage_points = [point.replace('debian_', f'{family}_') for point in points]
+            ticks = [None] * len(stage_points)
+            if name in ('debian_exports', 'synology_t3t4'):
+                stage_points.append(f'{family}__accept_batch:fictional_media.py/accept/3:after')
+                ticks.append(next(row['t'] for row in harness.load_timeline(name) if 'command' in row))
+            return crash_replay.CrashRun(None, {}, stage_points, False, point_ticks=ticks)
+
+        with patch.object(crash_replay, 'run', side_effect=replay) as run, \
+                patch.object(crash_replay.CommitInventory, 'check_complete'):
+            crash_replay.run_all()
+        interruptions = [args for args, _ in run.call_args_list
+                         if len(args) == 2 and args[0] == 'debian_exports']
+        self.assertEqual(interruptions[0], ('debian_exports', 3))
+
+    def test_rejected_site_does_not_inject_a_crash(self):
+        points = crash_replay.run('aggregate').points
+        index = next(i for i, point in enumerate(points) if point.startswith('record:'))
+        rejected = points[index].split(':')[1]
+        observe = crash_replay.CommitInventory.observe
+        interrupted = []
+
+        def reject(inventory, name, family, frame, kind):
+            file = crash_replay.source_file(frame.f_code.co_filename).rsplit('/', 1)[-1]
+            if f'{file}/{frame.f_code.co_name}/{frame.f_lineno}' == rejected:
+                return 'fictional rejected commit'
+            return observe(inventory, name, family, frame, kind)
+
+        class ObservedCrash(crash_replay.Crash):
+            def __init__(self, point):
+                super().__init__(point)
+                interrupted.append(point)
+
+        with patch.object(crash_replay.CommitInventory, 'observe', reject), \
+                patch.object(crash_replay, 'Crash', ObservedCrash):
+            with self.assertRaisesRegex(AssertionError, 'fictional rejected commit'):
+                crash_replay.run('aggregate', crash_index=index)
+        self.assertEqual(len(interrupted), 1)
+        self.assertNotIn(rejected, interrupted[0])
