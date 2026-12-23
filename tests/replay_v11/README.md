@@ -555,7 +555,10 @@ Use a crash kind for a commit the harness should inject, and add a scenario
 when the commit has no replay coverage. Run
 `PYTHONPATH=src python3 -m unittest tests.test_crash_replay_recognition`.
 
-Recognition has four limits, none met by the product code today:
+Recognition has five limits, none met by the product code today:
+
+- Two `.transaction()` calls on one source line both resolve to the first
+  call's position, so the second call's skip entry reads as unreached.
 
 - A skip entry for a function in `msrc_csaf.py`, `cisco_csaf.py` or
   `csaf_directory.py` is overridden by the file-wide CSAF crash kind.

@@ -163,18 +163,17 @@ def source_file(filename):
 def transaction_ordinals(code):
     lines, start = inspect.getsourcelines(code)
     source = dedent(''.join(lines))
-    calls = sorted((node.lineno, node.col_offset)
+    calls = sorted((node.lineno, node.col_offset, node.end_lineno)
                    for node in ast.walk(ast.parse(source))
                    if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
                    and node.func.attr == 'transaction')
-    indents = [len(original) - len(trimmed)
-               for original, trimmed in zip(lines, source.splitlines(keepends=True))]
-    ordinals = {(start + line - 1, column + indents[line - 1]): ordinal
-                for ordinal, (line, column) in enumerate(calls, 1)}
-    # co_positions provides one position per two-byte instruction, including
-    # inline caches where the caller's instruction pointer may be suspended.
-    return {2 * index: ordinals.get((line, column))
-            for index, (line, _, column, _) in enumerate(code.co_positions())}
+    # Positions come from source lines, not bytecode columns: the columns an
+    # interpreter reports for a call differ between Python versions.
+    ordinals = {}
+    for ordinal, (line, _, end) in enumerate(calls, 1):
+        for number in range(start + line - 1, start + end):
+            ordinals.setdefault(number, ordinal)
+    return ordinals
 
 
 class CommitInventory:
@@ -198,7 +197,7 @@ class CommitInventory:
         if len(sites) > expected:
             return f'{label}: expected {expected} transaction sites, observed {len(sites)}'
         if kind is None:
-            ordinal = transaction_ordinals(code).get(frame.f_lasti)
+            ordinal = transaction_ordinals(code).get(frame.f_lineno)
             skip = file, function, ordinal
             families, _ = SKIPPED_SITES.get(skip, ((), ''))
             if family not in families:
