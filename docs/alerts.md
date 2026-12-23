@@ -79,8 +79,11 @@ polling even if delivery or acknowledgment fails.
 Other due sources keep their normal polls, health notices and schedules. The
 engine runs its full cycle, including retries, acceptance lapses, release checks,
 the gap audit and delivery. A later failure is reported under its own component.
-On a tick with a raised poll, Cornicen skips engine and scheduler recovery and
-the deadman ping. A successful engine cycle still produces the usual status line.
+When a poll raises, Cornicen omits errors closing a peer's temporary spool from
+the log. On that tick, Cornicen skips engine and scheduler recovery and the
+deadman ping. A successful engine cycle still produces the usual status line.
+The status line counts the engine cycle's events and sends, excluding the inline
+poll notice.
 
 This isolation covers exceptions raised inside `poll()`. An exception while the
 engine reads a lazy record iterator can still fail the cycle. Polls share a

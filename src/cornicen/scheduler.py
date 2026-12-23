@@ -134,6 +134,7 @@ class Scheduler:
         self._fetch_failures = {}
         self._normal_deadlines = {}
         self._unfinished_polls = {}
+        self._attempted_notice = None
         delay = self._epss_current_date_delay(self.clock())
         if delay is not None:
             self.next_poll['epss'] = self.monotonic() + delay
@@ -272,7 +273,7 @@ class Scheduler:
                 engine._health('acceptance', state, detail, reason)
             self.acceptance_started = True
             self.acceptance_stamp = stamp
-            engine._flush()
+            self._flush()
         except TransactionAborted:
             raise
         except Exception:
@@ -418,6 +419,7 @@ class Scheduler:
     def tick(self):
         self.component = 'scheduler'
         self._watch_apply_failed = False
+        self._attempted_notice = None
         if self.engine.config.deadman_url is not None:
             self._collect_deadman()
         now = self.clock()
@@ -434,7 +436,6 @@ class Scheduler:
         # can discard its writes. A second raiser may already have committed
         # autocommit writes. Inline failure delivery can delay peer polls and
         # their retry deadlines, which start when each poll finishes.
-        attempted_notice = None
         failed_poll_source = None
         try:
             for name, interval in self.intervals.items():
@@ -451,7 +452,7 @@ class Scheduler:
                         if failed_poll_source is None:
                             failed_poll_source = name
                             self._reconcile_poll(name, attempts)
-                            recorded, attempted_notice = self._failed_cycle(error, poll_failure=True)
+                            recorded = self._failed_cycle(error, poll_failure=True)
                             if not recorded:
                                 # The health write itself failed.
                                 return
@@ -479,8 +480,8 @@ class Scheduler:
             cycle_options = {}
             if failed_poll_source is not None:
                 cycle_options.update(failed_poll_source=failed_poll_source)
-                if attempted_notice is not None:
-                    cycle_options.update(attempted_notice=attempted_notice)
+                if self._attempted_notice is not None:
+                    cycle_options.update(attempted_notice=self._attempted_notice)
             if self.engine.release_checker is not None:
                 cycle_options.update(release_checks=False)
             if self.gap_audit is not None:
@@ -591,7 +592,14 @@ class Scheduler:
             if close_error is not None:
                 raise close_error
             self._deadman(deadman)
+        self._attempted_notice = None
         return report
+
+    def _flush(self):
+        if self._attempted_notice is None:
+            self.engine._flush()
+        else:
+            self.engine._flush(exclude_id=self._attempted_notice)
 
     def _log_inventory(self):
         watches = self.engine.watches
@@ -615,26 +623,29 @@ class Scheduler:
         entry = {'time': self.clock().isoformat(), 'component': component,
                  'error': error_name, 'message': message}
         recorded = False
-        notice = None
         try:
             # Defensively discard open work before recording cycle health.
             # Health and its outbox entry must commit independently of that work.
             self.engine.store.connection.rollback()
             with self.engine.store.transaction():
-                notice = self.engine._health(component, 'unhealthy', CycleFailure(error_name, detail))
+                self.engine._health(component, 'unhealthy', CycleFailure(error_name, detail))
             recorded = True
-            if not poll_failure:
-                self.engine._flush()
-            elif notice is not None:
-                self.engine._flush_health_notice(notice)
+            if poll_failure:
+                self._attempted_notice = self.engine._due_health_notice(component)
+                if self._attempted_notice is not None:
+                    self.engine._flush_health_notice(self._attempted_notice)
+            else:
+                self._flush()
         except Exception as health_error:
             # A database/delivery outage must not defeat the cycle boundary.
             # Report the secondary failure on the same JSON line.
             entry['health_error'] = public_token(redact_tokens(type(health_error).__name__, self.engine.config.ntfy_token, self.engine.config.github_token, self.engine.config.deadman_url, self.engine.config.webhook_url, self.engine.config.webhook_secret), inventory) or 'Exception'
             entry['health_message'] = public_text(safe_message(health_error, self.engine.config.ntfy_token, self.engine.config.github_token, self.engine.config.deadman_url, self.engine.config.webhook_url, self.engine.config.webhook_secret),
                                                   inventory)
+        if not poll_failure:
+            self._attempted_notice = None
         self.output(json.dumps(entry, sort_keys=True))
-        return recorded, notice
+        return recorded
 
     def _settle_debian(self):
         from pathlib import Path

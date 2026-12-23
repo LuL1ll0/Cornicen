@@ -255,10 +255,9 @@ class Engine:
 
     @contextmanager
     def _reload_transaction(self):
-        """Collect report entries until the outer reload transaction commits."""
-        parent = self._reload_report
-        if parent is None:
+        if self._reload_report is None:
             self._require_reload_owner(self.db)
+        parent = self._reload_report
         previous = self.report
         local = CycleReport()
         self.report = self._reload_report = local
@@ -1420,12 +1419,23 @@ class Engine:
             body['acceptance_lapsed'] = dict(original, why=accept.lapse_reason(current))
             self._event(watch.id, entry.cve, 'acceptance lapsed', pair['episode'], body)
 
+    def _due_health_notice(self, source):
+        episode = self.store.get_meta(f'health_episode:{source}')
+        if episode is None:
+            return None
+        row = self.db.execute('SELECT * FROM outbox WHERE pair_key=? AND sent_at IS NULL',
+                              (_health_notice_key(source, episode),)).fetchone()
+        now = self._now().isoformat()
+        if (row is not None and row['due_at'] <= now
+                and (not row['next_attempt_at'] or row['next_attempt_at'] <= now)):
+            return row['id']
+        return None
+
     def _flush_health_notice(self, row_id):
         with self.store.transaction():
             row = self._refresh_pending(row_id)
         if row is not None:
-            self.report.sent += deliver(self.store, self.notifier, self._now, [row],
-                                        revalidate=self._delivery_rows)
+            deliver(self.store, self.notifier, self._now, [row], revalidate=self._delivery_rows)
 
     def _flush(self, *, exclude_id=None):
         now = self._now().isoformat()
