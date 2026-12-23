@@ -1,0 +1,142 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="1280" height="508" viewBox="0 60 1280 508" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="how-it-works-title how-it-works-desc" id="how-it-works-root">
+        <title id="how-it-works-title">How Cornicen works</title>
+        <desc id="how-it-works-desc">Three public vulnerability feeds are downloaded whole into one container, matched there against your watch list, and alerts leave through a retrying outbox to ntfy, urgent ones at once and the rest in a daily digest.</desc>
+        <defs>
+      <style>#how-it-works-root { --color-paper:   #f5f5f5;
+      --color-ink:     #2d3142;
+      --color-muted:   #4f5d75;
+      --color-accent:  #bf4520;
+      --font-sans:     'Geist', system-ui, sans-serif;
+      --font-serif:    'Instrument Serif', 'Noto Serif', serif;
+      --font-mono:     'Geist Mono', ui-monospace, monospace; }
+      #how-it-works-root { font-family: var(--font-sans); color: var(--color-ink); }
+      #how-it-works-root .diagram-container { width: 100%; overflow-x: auto; }
+      @media print {
+#how-it-works-root .diagram-container { overflow-x: visible; }
+}</style>
+          <marker id="how-it-works-arrow" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto"><polygon points="0 0, 10 4, 0 8" fill="#4f5d75"/></marker>
+          <marker id="how-it-works-arrow-accent" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto"><polygon points="0 0, 10 4, 0 8" fill="#bf4520"/></marker>
+          <marker id="how-it-works-arrow-link" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto"><polygon points="0 0, 10 4, 0 8" fill="#2e5aa8"/></marker>
+        </defs>
+
+        <rect x="0" y="60" width="1280" height="508" fill="#f5f5f5"/>
+
+        <!-- Zone: the host -->
+        <rect x="304" y="100" width="712" height="360" rx="8" fill="#2d3142" stroke="#2d3142" stroke-width="0.8" fill-opacity="0.02" stroke-opacity="0.10"/>
+        <rect x="320" y="106" width="232" height="16" rx="2" fill="#f5f5f5"/>
+        <text x="436" y="118" fill="#5a6580" font-size="11" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.14em">YOUR HOST · ONE CONTAINER</text>
+
+        <!-- Column eyebrows -->
+        <text x="40" y="112" fill="#5a6580" font-size="11" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" letter-spacing="0.14em">PUBLIC FEEDS</text>
+        <text x="1080" y="216" fill="#5a6580" font-size="11" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" letter-spacing="0.14em">YOUR CHANNEL</text>
+
+        <!-- Arrows: feeds into ingest (network) -->
+        <path d="M 240,156 H 264 Q 272,156 272,164 V 236 Q 272,244 280,244 H 328" fill="none" stroke="#2e5aa8" stroke-width="2.4" marker-end="url(#how-it-works-arrow-link)"/>
+        <line x1="240" y1="260" x2="328" y2="260" stroke="#2e5aa8" stroke-width="2.4" marker-end="url(#how-it-works-arrow-link)"/>
+        <path d="M 240,364 H 264 Q 272,364 272,356 V 284 Q 272,276 280,276 H 328" fill="none" stroke="#2e5aa8" stroke-width="2.4" marker-end="url(#how-it-works-arrow-link)"/>
+
+        <!-- Arrow: ingest to match -->
+        <line x1="488" y1="260" x2="580" y2="260" stroke="#4f5d75" stroke-width="1.4" marker-end="url(#how-it-works-arrow)"/>
+
+        <!-- Arrow: watch list to match -->
+        <line x1="660" y1="372" x2="660" y2="292" stroke="#4f5d75" stroke-width="1.4" marker-end="url(#how-it-works-arrow)"/>
+
+        <!-- Arrows: match to outbox, urgent and digest -->
+        <line x1="740" y1="248" x2="832" y2="248" stroke="#bf4520" stroke-width="1.8" marker-end="url(#how-it-works-arrow-accent)"/>
+        <rect x="754" y="222" width="64" height="18" rx="2" fill="#f5f5f5"/>
+        <text x="786" y="235" fill="#bf4520" font-size="12" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.06em">URGENT</text>
+
+        <line x1="740" y1="272" x2="832" y2="272" stroke="#4f5d75" stroke-width="1.4" stroke-dasharray="5,4" marker-end="url(#how-it-works-arrow)"/>
+        <rect x="754" y="280" width="64" height="18" rx="2" fill="#f5f5f5"/>
+        <text x="786" y="293" fill="#5a6580" font-size="12" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.06em">DIGEST</text>
+
+        <!-- Arrow: feed health straight to the outbox -->
+        <path d="M 408,228 V 172 Q 408,164 416,164 H 904 Q 912,164 912,172 V 228" fill="none" stroke="#4f5d75" stroke-width="1.4" stroke-dasharray="5,4" marker-end="url(#how-it-works-arrow)"/>
+        <rect x="592" y="138" width="136" height="18" rx="2" fill="#f5f5f5"/>
+        <text x="660" y="151" fill="#5a6580" font-size="12" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.06em">FEED UNHEALTHY</text>
+
+        <!-- Arrow: outbox to channel (network) -->
+        <line x1="992" y1="260" x2="1080" y2="260" stroke="#2e5aa8" stroke-width="2.4" marker-end="url(#how-it-works-arrow-link)"/>
+
+        <!-- Feed nodes (external) -->
+        <rect x="40" y="124" width="200" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="40" y="124" width="200" height="64" rx="6" fill="#2d3142" stroke="#2d3142" stroke-width="1" fill-opacity="0.03" stroke-opacity="0.30"/>
+        <text x="140" y="152" fill="#2d3142" font-size="16" font-weight="600" font-family="'Geist', system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" text-anchor="middle">CVE List V5</text>
+        <text x="140" y="172" fill="#4f5d75" font-size="12" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="middle">every CVE · hourly</text>
+
+        <rect x="40" y="228" width="200" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="40" y="228" width="200" height="64" rx="6" fill="#2d3142" stroke="#2d3142" stroke-width="1" fill-opacity="0.03" stroke-opacity="0.30"/>
+        <text x="140" y="256" fill="#2d3142" font-size="16" font-weight="600" font-family="'Geist', system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" text-anchor="middle">CISA KEV</text>
+        <text x="140" y="276" fill="#4f5d75" font-size="12" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="middle">known exploited · 6 h</text>
+
+        <rect x="40" y="332" width="200" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="40" y="332" width="200" height="64" rx="6" fill="#2d3142" stroke="#2d3142" stroke-width="1" fill-opacity="0.03" stroke-opacity="0.30"/>
+        <text x="140" y="360" fill="#2d3142" font-size="16" font-weight="600" font-family="'Geist', system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" text-anchor="middle">EPSS</text>
+        <text x="140" y="380" fill="#4f5d75" font-size="12" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="middle">exploit odds · daily</text>
+
+        <!-- Ingest -->
+        <rect x="328" y="228" width="160" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="328" y="228" width="160" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <text x="408" y="256" fill="#2d3142" font-size="16" font-weight="600" font-family="'Geist', system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" text-anchor="middle">Ingest</text>
+        <text x="408" y="276" fill="#4f5d75" font-size="12" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="middle">validate · store</text>
+
+        <!-- Match (focal) -->
+        <rect x="580" y="228" width="160" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="580" y="228" width="160" height="64" rx="6" fill="#bf4520" stroke="#bf4520" stroke-width="1.6" fill-opacity="0.08"/>
+        <text x="660" y="256" fill="#2d3142" font-size="16" font-weight="600" font-family="'Geist', system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" text-anchor="middle">Match</text>
+        <text x="660" y="276" fill="#4f5d75" font-size="12" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="middle">version in range?</text>
+
+        <!-- Outbox -->
+        <rect x="832" y="228" width="160" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="832" y="228" width="160" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <text x="912" y="256" fill="#2d3142" font-size="16" font-weight="600" font-family="'Geist', system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" text-anchor="middle">Outbox</text>
+        <text x="912" y="276" fill="#4f5d75" font-size="12" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="middle">retry until sent</text>
+
+        <!-- Watch list (input) -->
+        <rect x="580" y="372" width="160" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="580" y="372" width="160" height="64" rx="6" fill="#4f5d75" stroke="#5a6580" stroke-width="1" fill-opacity="0.10"/>
+        <text x="660" y="400" fill="#2d3142" font-size="16" font-weight="600" font-family="'Geist', system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" text-anchor="middle">Watch list</text>
+        <text x="660" y="420" fill="#4f5d75" font-size="12" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="middle">what you run</text>
+
+        <!-- Channel (external) -->
+        <rect x="1080" y="228" width="160" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="1080" y="228" width="160" height="64" rx="6" fill="#2d3142" stroke="#2d3142" stroke-width="1" fill-opacity="0.03" stroke-opacity="0.30"/>
+        <text x="1160" y="256" fill="#2d3142" font-size="16" font-weight="600" font-family="'Geist', system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" text-anchor="middle">ntfy</text>
+        <text x="1160" y="276" fill="#4f5d75" font-size="12" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="middle">push to your phone</text>
+
+        <!-- Callout: what the feeds learn -->
+        <text fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', Georgia, 'Times New Roman', serif">
+          <tspan x="40" y="432">Whole public datasets come down.</tspan>
+          <tspan x="40" y="452">The feeds are never asked about</tspan>
+          <tspan x="40" y="472">what you run.</tspan>
+        </text>
+
+        <!-- Callout: the urgency rule -->
+        <path d="M 786 376 V 306" fill="none" stroke="#2d3142" stroke-width="1" stroke-dasharray="4,3" stroke-opacity="0.40"/>
+        <circle cx="786" cy="306" r="2" fill="#2d3142"/>
+        <text fill="#2d3142" font-size="14" font-style="italic" font-family="'Instrument Serif', Georgia, 'Times New Roman', serif">
+          <tspan x="772" y="396">On KEV, exploited now, or EPSS</tspan>
+          <tspan x="772" y="416">at 10% or more: sent at once.</tspan>
+          <tspan x="772" y="436">Everything else: daily digest.</tspan>
+        </text>
+
+        <!-- Legend -->
+        <line x1="40" y1="504" x2="1240" y2="504" stroke="#2d3142" stroke-width="0.8" stroke-opacity="0.10"/>
+        <text x="40" y="532" fill="#4f5d75" font-size="8" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" letter-spacing="0.14em">LEGEND</text>
+
+        <line x1="112" y1="528" x2="144" y2="528" stroke="#2e5aa8" stroke-width="2.4"/>
+        <text x="152" y="532" fill="#4f5d75" font-size="11" font-family="'Geist', system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">heavy blue: over the network</text>
+
+        <line x1="344" y1="528" x2="376" y2="528" stroke="#4f5d75" stroke-width="1.4"/>
+        <text x="384" y="532" fill="#4f5d75" font-size="11" font-family="'Geist', system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">thin: inside the container</text>
+
+        <line x1="560" y1="528" x2="592" y2="528" stroke="#bf4520" stroke-width="1.8"/>
+        <text x="600" y="532" fill="#4f5d75" font-size="11" font-family="'Geist', system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">orange, labelled: urgent</text>
+
+        <line x1="764" y1="528" x2="796" y2="528" stroke="#4f5d75" stroke-width="1.4" stroke-dasharray="5,4"/>
+        <text x="804" y="532" fill="#4f5d75" font-size="11" font-family="'Geist', system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">dashed: waits, or only when needed</text>
+
+        <rect x="1028" y="520" width="24" height="16" rx="3" fill="#bf4520" stroke="#bf4520" stroke-width="1.6" fill-opacity="0.08"/>
+        <text x="1060" y="532" fill="#4f5d75" font-size="11" font-family="'Geist', system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">heavy border: the decision</text>
+      </svg>
