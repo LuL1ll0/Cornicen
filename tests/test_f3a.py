@@ -339,7 +339,12 @@ class F3aTests(unittest.TestCase):
         row=self.db.execute('SELECT * FROM outbox WHERE sent_at IS NULL AND pair_key=?',('w|'+P,)).fetchone()
         from cornicen.advisory import write_evidence
         write_evidence(self.db,validate_advisory(advisory('under_investigation',cves=()),source='fixture_a',observed_at=T).data)
-        self.assertIsNone(self.engine._revalidate(row))
+        kept = self.engine._revalidate(row)
+        self.assertEqual(kept['id'], row['id'])
+        self.assertEqual(json.loads(kept['reasons_json']), ['new match'])
+        body = json.loads(kept['body_json'])
+        self.assertEqual(body['state'], 'unknown')
+        self.assertEqual(body['unclear'], {'evidence': json.loads(row['body_json'])['evidence']})
 
     def test_incremental_cna_after_adapter_baseline(self):
         self.put(baseline=True)
@@ -351,7 +356,12 @@ class F3aTests(unittest.TestCase):
         self.put()
         self.put(advisory('under_investigation'))
         pending = self.db.execute('SELECT * FROM outbox WHERE sent_at IS NULL').fetchone()
-        self.assertIsNone(self.engine._revalidate(pending))
+        kept = self.engine._revalidate(pending)
+        self.assertEqual(kept['id'], pending['id'])
+        self.assertEqual(json.loads(kept['reasons_json']), ['new match'])
+        body = json.loads(kept['body_json'])
+        self.assertEqual(body['state'], 'unknown')
+        self.assertEqual(body['unclear'], {'evidence': json.loads(pending['body_json'])['evidence']})
         self.put()
         self.assertEqual(self.pair()['episode'], 1)
         self.assertIsNotNone(self.db.execute('SELECT 1 FROM outbox WHERE sent_at IS NULL').fetchone())

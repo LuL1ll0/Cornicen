@@ -320,6 +320,14 @@ attempt logs its full runtime in integer seconds. Matching revision remains 1: S
 
 EPSS changes produce only the crossing event defined below. CVSS changes, description edits and reference additions update the stored record silently.
 
+A queued new match that read affected when its body was last saved stays queued
+when its applicability becomes unknown. Revalidation keeps the last affected
+evidence while applicability is unknown. Current facts determine urgency and
+whether an acceptance holds the alert. If KEV no longer lists the CVE, the
+alert drops the KEV added reason and retains that reason's event key. If the
+match becomes affected again before delivery, revalidation removes the mark.
+If it becomes not affected before delivery, the waiting alert is dropped.
+
 ### 7.2 Identity and dedupe
 
 - **Event key** = (watch `id`, canonical record ID, event type, episode). Canonical record ID is the CVE ID. A pair's **episode** starts at 1 and increments each time it goes from affected back to not affected (a correction), so a pair that later becomes affected again alerts again; EPSS crossings also carry a persistent crossing counter within the episode, incremented for each eligible up-crossing after re-arming. Keys are stored permanently, independent of record retention, so a replay never re-sends.
@@ -355,6 +363,12 @@ Match: CNA affected openwrt < 23.05.4 — affected (version range)
 EOL: unsupported by the vendor — fixes unlikely; isolate or replace
 https://www.cve.org/CVERecord?id=CVE-2026-1234
 ```
+
+When a waiting new match with saved affected evidence is sent as unknown, it
+shows `Was affected: <previous evidence> — can no longer tell; treat as affected
+until checked` directly below the current Match line. The evidence comes from
+the last queue write that saw the match as affected. A send-time refresh does
+not update that saved evidence. A digest shows any item with this line in full.
 
 Full alerts with `new match` or `KEV added`, but no `correction` reason, can
 show two optional lines below the KEV listing. The CISA forensic triage line
@@ -395,13 +409,14 @@ retains its full individual text, at any rank. Items without a watch ID also
 retain their individual text.
 The first three items retain their complete individual title and body. Remaining
 items use `<CVE id> — EPSS <x>% · <state> · KEV listed` (or `KEV not listed`);
-unscored items say `EPSS: not yet scored`. Corrections, acceptance-lapsed items
-and EOL items always retain their full text, even beyond the first three,
-including the existing `Why: correction`, acceptance-lapsed and EOL warnings.
+unscored items say `EPSS: not yet scored`. Corrections, acceptance-lapsed
+items, EOL items and items marked “Was affected” retain their full text, even
+beyond the first three.
 Blocks of at most three items have no compact lines. This affects rendering
 only: digest membership, keys, delivery and notified marking are unchanged.
 Compared with v0.12.0, rendering and delivery bytes are unchanged for the same
-notification input when no rendered member gains a forensic triage line. In
+notification input when no rendered member gains a forensic triage or
+“Was affected” line. In
 mixed digests, the pre-transport text of unaffected members is unchanged, but
 the extra text can affect footer selection and clipping. The ntfy adapter sends
 the complete UTF-8 body without truncation.

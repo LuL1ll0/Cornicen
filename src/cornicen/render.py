@@ -182,6 +182,10 @@ def render(n: Notification) -> tuple[str, str, int, list[str]]:
         lines.append('EPSS: not yet scored')
     state = body.get('state', 'unknown').replace('_', ' ')
     lines.append(f'Match: {body.get("evidence", "evidence unknown")} — {state}')
+    unclear = body.get('unclear')
+    if isinstance(unclear, dict):
+        evidence = unclear.get('evidence') or 'evidence unknown'
+        lines.append(f'Was affected: {evidence} — can no longer tell; treat as affected until checked')
     if body.get('fix'):
         lines.append('Fix: ' + ''.join(
             char for char in body['fix'] if not unicodedata.category(char).startswith('C')))
@@ -284,6 +288,7 @@ def _digest(items):
             body = item.body
             if (index < 3 or 'correction' in item.reasons or 'acceptance lapsed' in item.reasons
                     or body.get('release_behind') or body.get('acceptance_lapsed') or body.get('eol')
+                    or isinstance(body.get('unclear'), dict)
                     or _inventory(item) != inventory or not item.watch_id):
                 title, text, _, _ = render(item)
                 lines.append(title + '\n' + text)

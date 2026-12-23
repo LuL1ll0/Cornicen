@@ -366,7 +366,7 @@ class RealUpgradeTests(unittest.TestCase):
         self.assertEqual(self.count('events'), 0)
         self.notifier.send.assert_not_called()
 
-    def test_parent_guard_upgrade_cancels_pending_unsent_alert(self):
+    def test_parent_guard_upgrade_sends_pending_alert_marked(self):
         engine = self.old_start()
         rec = record(entry(version='3.4.1')); self.put(rec)
         # Revision 1 ignores misplaced version fields and accepts defaultStatus.
@@ -378,9 +378,15 @@ class RealUpgradeTests(unittest.TestCase):
         engine = self.restart()
         self.assertEqual(self.pair()['state'], 'unknown')
         self.assertEqual(self.pair()['exploited'], 0)
+        original = json.loads(self.db.execute('SELECT body_json FROM outbox').fetchone()[0])
         engine.run_cycle([])
-        self.assertEqual(self.count('outbox'), 0)
-        self.notifier.send.assert_not_called()
+        with patch.object(engine, 'clock', lambda: self.clock().replace(hour=8)):
+            engine._flush()
+        self.notifier.send.assert_called_once()
+        item, = self.notifier.send.call_args.args[0].body['items']
+        self.assertEqual(item['reasons'], ('new match',))
+        self.assertEqual(item['body']['state'], 'unknown')
+        self.assertEqual(item['body']['unclear'], {'evidence': original['evidence']})
 
     def test_interrupted_upgrade_recovers_with_retry_marker(self):
         self.old_start()

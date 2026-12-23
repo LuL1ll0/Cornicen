@@ -487,6 +487,10 @@ class Engine:
             for field in ('accepted', 'acceptance_lapsed'):
                 if field in previous:
                     body.setdefault(field, previous[field])
+            if body.get('state') != 'affected' and 'unclear' in previous:
+                body['unclear'] = previous['unclear']
+            elif body.get('state') == 'unknown' and previous.get('state') == 'affected':
+                body['unclear'] = {'evidence': previous.get('evidence')}
         urgency = ('health' if kind in ('healthy', 'unhealthy') else
                    'urgent' if kind != 'release_behind' and watch_id and self._urgent(body, [kind]) else 'normal')
         now = self._now().isoformat()
@@ -1271,9 +1275,10 @@ class Engine:
             cna = cnascope.scoped_verdicts(self._record(body['record_id']), watch, self.aliases)
             sibling_only = (bool(matching) and not cna
                             and not any(matching.values()))
+            unclear = self._unclear(body, reasons, result.state.value) if pair and not sibling_only else None
             valid = pair and (result.state == State.NOT_AFFECTED if reasons == ['correction']
                               else self._active(result.state.value, result.exploited) and not sibling_only)
-            if not valid:
+            if not valid and unclear is None:
                 if persist:
                     if not pair or not pair['notified']:
                         self._drop_activation(body['watch_id'], body['record_id'])
@@ -1285,7 +1290,9 @@ class Engine:
                 if persist:
                     self._health('records', 'unhealthy', 'Missing stored record: ' + body['record_id'])
                 return None
-            if not watch or not pair or ('correction' not in reasons and not self._active(pair['state'], pair['exploited'])):
+            unclear = self._unclear(body, reasons, pair['state']) if watch and pair else None
+            if (not watch or not pair or ('correction' not in reasons and unclear is None
+                                         and not self._active(pair['state'], pair['exploited']))):
                 if persist:
                     self._drop_activation(body['watch_id'], body['record_id'])
                     self.db.execute('DELETE FROM outbox WHERE id=?', (row['id'],))
@@ -1298,6 +1305,17 @@ class Engine:
         episode = body.get('episode', pair['episode'])
         body = self._body(watch, body['record_id'], result, route=route)
         body['episode'] = episode
+        stale_kev = False
+        if unclear is not None:
+            body['unclear'] = unclear
+            if route != 'advisory':
+                # The pair's flag can lag an interrupted catalog evaluation.
+                pair = dict(pair, exploited=int(body['kev'] is not None))
+            if not pair['exploited'] and 'KEV added' in reasons:
+                stale_kev = True
+                reasons.remove('KEV added')
+                if persist:
+                    self.store.detach(row['id'], 'KEV added')
         urgency = 'urgent' if self._urgent(body, reasons) else 'normal'
         due = row['due_at']
         next_attempt = row['next_attempt_at']
@@ -1343,11 +1361,24 @@ class Engine:
             body['acceptance_lapsed'] = previous_body['acceptance_lapsed']
         advice.apply(body, reasons)
         if not persist:
-            return dict(row, body_json=json.dumps(body), urgency=urgency, due_at=due,
-                        next_attempt_at=next_attempt)
+            refreshed = dict(row, body_json=json.dumps(body), urgency=urgency, due_at=due,
+                             next_attempt_at=next_attempt)
+            if stale_kev:
+                refreshed['reasons_json'] = json.dumps(reasons)
+            return refreshed
         self.db.execute('UPDATE outbox SET body_json=?,urgency=?,due_at=?,next_attempt_at=?,reasons_json=? WHERE id=?',
                         (json.dumps(body), urgency, due, next_attempt, json.dumps(reasons), row['id']))
         return self.db.execute('SELECT * FROM outbox WHERE id=?', (row['id'],)).fetchone()
+
+    @staticmethod
+    def _unclear(body, reasons, state):
+        if state == 'unknown' and 'new match' in reasons:
+            mark = body.get('unclear')
+            if isinstance(mark, dict):
+                return mark
+            if body.get('state') == 'affected':
+                return {'evidence': body.get('evidence')}
+        return None
 
     def _acceptance_lapses(self):
         watches = {watch.id: watch for watch in self.watches}
