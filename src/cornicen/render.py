@@ -184,8 +184,12 @@ def render(n: Notification) -> tuple[str, str, int, list[str]]:
     lines.append(f'Match: {body.get("evidence", "evidence unknown")} — {state}')
     unclear = body.get('unclear')
     if isinstance(unclear, dict):
-        evidence = ''.join(char for char in (unclear.get('evidence') or '')
-                           if not unicodedata.category(char).startswith('C')) or 'evidence unknown'
+        # One line: drop control and format characters, flatten line separators,
+        # and keep private-use characters, which an opaque version may carry.
+        evidence = ''.join(
+            ' ' if char in '\u2028\u2029' else char
+            for char in (unclear.get('evidence') or '')
+            if '\ue000' <= char <= '\uf8ff' or not unicodedata.category(char).startswith('C')) or 'evidence unknown'
         lines.append(f'Was affected: {evidence} — can no longer tell; treat as affected until checked')
     if body.get('fix'):
         lines.append('Fix: ' + ''.join(

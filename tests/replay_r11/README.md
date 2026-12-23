@@ -53,7 +53,11 @@ an explicit reference-capture operation, not a runtime oracle.
 
 The `unsent_unknown_reactivation` reference values were updated because the
 waiting alert now keeps its original row and event key through the unknown
-interval. These values differ from the pinned v0.1.16 capture for that scenario.
+interval. These values differ from the pinned v0.1.16 capture for that scenario, so the
+byte-for-byte regeneration check above does not hold for it: regenerating from
+the pinned tree reproduces every other scenario and the old values for this one.
+Its current values are verified by the differential run against the current
+source, which is the check that runs in the gate.
 
 Each frozen file records pair existence and all pair columns; complete event
 rows including permanent keys and occurrence/resolution suffixes; all columns of

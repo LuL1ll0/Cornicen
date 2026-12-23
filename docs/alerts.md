@@ -21,7 +21,8 @@ message “can no longer tell; treat as affected until checked”. The digest sh
 the item in full. Both an edit to your watch list and a matching-rule upgrade
 can produce this marked notice. An active acceptance can still hold it, and a
 current KEV listing can make it urgent. If KEV no longer lists the CVE, the
-waiting row drops the “KEV added” reason and keeps that reason's event key.
+notice leaves out the “KEV added” reason. The stored row drops it at the next
+saved refresh, and that reason's event key is kept.
 If the match becomes affected again before delivery, the extra line drops
 away. If it clears before delivery, the waiting alert is removed.
 

@@ -484,6 +484,19 @@ class WaitingAlertTests(unittest.TestCase):
         self.assertIn('Match: fictional current evidence — unknown\n'
                       'Was affected: fictional prior evidence' + SUFFIX + '\n', text)
 
+    def test_was_affected_evidence_stays_on_one_line_and_keeps_private_use_text(self):
+        cases = (('8.2.90-fictional\ue000preview', '8.2.90-fictional\ue000preview'),
+                 ('fictional\u2028prior', 'fictional prior'),
+                 ('fictional\u2029prior', 'fictional prior'))
+        for stored, shown in cases:
+            with self.subTest(stored=stored):
+                value = dict(name='Fictional Media', product=WATCH, version=VERSION,
+                             state=U, evidence='fictional current evidence',
+                             unclear={'evidence': stored})
+                _, text, _, _ = render(Notification('fictional-row', WATCH, CVE, (MATCH,), 'normal', value))
+                self.assertIn('Match: fictional current evidence — unknown\n'
+                              'Was affected: ' + shown + SUFFIX + '\n', text)
+
     def test_t9_marked_alert_and_fourth_digest_item_render_in_full(self):
         items, blocks = [], []
         for i in range(1, 6):
@@ -691,6 +704,28 @@ class WaitingAlertTests(unittest.TestCase):
                 self.assertEqual(after, before)
                 self.assertEqual(self.keys(), keys)
                 self.assertEqual(self.sent_reasons(), [(MATCH,)])
+
+    def test_t11_upgrade_rematches_a_cleared_pair_and_keeps_its_correction(self):
+        self.start()
+        self.list_kev(False)
+        self.cna(A)
+        self.digest()
+        self.cna(N)
+        old_evidence = self.pair()['evidence']
+        correction = dict(self.row())
+        keys = self.keys()
+        record = self.engine._record(CVE)
+        entry, = record['containers']['cna']['affected']
+        entry['versions'] = [dict(version='8.2.80', lessThan='8.2.95',
+                                  versionType='semver', status='unaffected')]
+        self.store.put_record(CVE, record, self.clock().isoformat())
+        self.assertEqual(self.pair()['evidence'], old_evidence)
+        self.restart()
+        self.assertEqual((self.pair()['state'], self.pair()['notified']), (N, 0))
+        self.assertIn('8.2.95', self.pair()['evidence'])
+        self.assertEqual(self.row()['id'], correction['id'])
+        self.assertEqual(self.row()['body_json'], correction['body_json'])
+        self.assertEqual(self.keys(), keys)
 
     def test_t12_refresh_strips_only_stale_kev_and_keeps_detached_key(self):
         for route in ('plain', 'vendor'):

@@ -324,7 +324,8 @@ A queued new match that read affected when its body was last saved stays queued
 when its applicability becomes unknown. Revalidation keeps the last affected
 evidence while applicability is unknown. Current facts determine urgency and
 whether an acceptance holds the alert. If KEV no longer lists the CVE, the
-kept row drops the `KEV added` reason and retains that reason's event key. If the
+delivered notice omits the `KEV added` reason; the stored row drops it at a
+persisting refresh, not at the send-time one, and that reason's event key is retained. If the
 match becomes affected again before delivery, revalidation removes the mark.
 If it becomes not affected before delivery, the waiting alert is dropped.
 
