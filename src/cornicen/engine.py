@@ -255,10 +255,9 @@ class Engine:
 
     @contextmanager
     def _reload_transaction(self):
-        """Collect report entries until the outer reload transaction commits."""
-        parent = self._reload_report
-        if parent is None:
+        if self._reload_report is None:
             self._require_reload_owner(self.db)
+        parent = self._reload_report
         previous = self.report
         local = CycleReport()
         self.report = self._reload_report = local
@@ -501,8 +500,9 @@ class Engine:
             pair_key += '|correction'
         elif kind in ('healthy', 'unhealthy'):
             pair_key += f'|health|{episode}'
-        self.store.queue(pair_key, urgency, [kind], body, due, now, event_keys=[(kind, key)])
+        row_id = self.store.queue(pair_key, urgency, [kind], body, due, now, event_keys=[(kind, key)])
         self.report.events.append(key)
+        return row_id
 
     @staticmethod
     def _active(state, exploited):
@@ -664,6 +664,7 @@ class Engine:
         return record_id, key
 
     def _retry(self, source, record_id, detail):
+        self.db.execute('DELETE FROM meta WHERE k=?', ('deferred_recovery:' + source,))
         detail = validate.error_detail(redact_tokens(detail, self.config.ntfy_token, self.config.github_token, self.config.deadman_url, self.config.webhook_url, self.config.webhook_secret))
         self.store.set_meta('last_error:' + source, detail)
         old = self.db.execute('SELECT attempts FROM retry_queue WHERE source=? AND record_id=?',
@@ -755,7 +756,7 @@ class Engine:
                        kev_baseline=kev_baseline,
                        revision_corrections=revision_corrections)
 
-    def _retry_records(self):
+    def _retry_records(self, failed_poll_source=None):
         rows = self.db.execute("SELECT *, NULL AS version FROM retry_queue WHERE record_id!='@fetch' "
                                "UNION ALL SELECT * FROM dead_letters ORDER BY source,record_id").fetchall()
         for row in rows:
@@ -784,6 +785,9 @@ class Engine:
                     saved = self.store.get_meta('pending_ingest:' + source)
                     if saved:
                         self._complete_cursor(source, json.loads(saved))
+                    if source == failed_poll_source:
+                        # Commit the recovery evidence with deletion of the retry.
+                        self.store.set_meta('deferred_recovery:' + source, '1')
                     self._health_verdicts[source] = ('healthy', 'Record retry succeeded', 'recovered')
                 else:
                     self._health_verdicts[source] = ('unhealthy', 'Incomplete ingest; retry pending', 'incomplete')
@@ -887,6 +891,7 @@ class Engine:
 
     def _health(self, source, state, detail, reason=None, *, health_fields=None, new_episode=False):
         if isinstance(detail, CycleFailure):
+            self.db.execute('DELETE FROM meta WHERE k=?', ('deferred_recovery:' + source,))
             error, detail = detail.error, detail.detail
         else:
             error = (redact_tokens(type(detail).__name__, self.config.ntfy_token, self.config.github_token, self.config.deadman_url, self.config.webhook_url, self.config.webhook_secret)
@@ -910,10 +915,11 @@ class Engine:
         episode = int(self.store.get_meta(episode_key) or '0') + 1
         self.store.set_meta(episode_key, episode)
         notice_since = self._now().isoformat() if changed else since
-        self._event('', source, state, episode, health_body(
+        row_id = self._event('', source, state, episode, health_body(
             source, state, error, reason, notice_since, **(health_fields or {})), True)
         if changed:
             self.report.health_changes.append((source, state))
+        return row_id
 
     def _ingest(self, ingest):
         source = ingest.source
@@ -1167,11 +1173,15 @@ class Engine:
                     pass
             raise
 
-    def _finish_health(self):
+    def _finish_health(self, failed_poll_source=None):
         verdicts = dict(self._health_verdicts)
         sources = dict.fromkeys(row['source'] for row in self.db.execute('SELECT * FROM cursors'))
         sources.update(dict.fromkeys(('cvelist', 'kev', 'epss')))
         for source in sources:
+            recovery_key = 'deferred_recovery:' + source
+            if source != failed_poll_source and self.store.get_meta(recovery_key):
+                verdicts.setdefault(source, ('healthy', 'Record retry succeeded', 'recovered'))
+                self.db.execute('DELETE FROM meta WHERE k=?', (recovery_key,))
             problem = coverage_problem(source, self.store, self._now())
             if problem:
                 previous = verdicts.get(source)
@@ -1199,6 +1209,9 @@ class Engine:
         for source, records in dead.items():
             verdicts[source] = ('unhealthy', 'Dead-letter records: ' + ', '.join(records) + '; failed after 5 attempts', 'incomplete')
         for source, (state, detail, reason) in verdicts.items():
+            if source == failed_poll_source:
+                # Its poll exception already established health for this tick.
+                continue
             if source == 'watchlist':
                 retry_detail = (detail if detail.startswith('Incomplete ingest; retry pending')
                                 else 'Incomplete ingest; retry pending')
@@ -1406,7 +1419,22 @@ class Engine:
             body['acceptance_lapsed'] = dict(original, why=accept.lapse_reason(current))
             self._event(watch.id, entry.cve, 'acceptance lapsed', pair['episode'], body)
 
-    def _flush(self):
+    def _due_health_notices(self, source):
+        if self.store.get_meta(f'health_episode:{source}') is None:
+            return ()
+        rows = self.db.execute('SELECT * FROM outbox WHERE pair_key GLOB ? AND sent_at IS NULL ORDER BY id',
+                               (_health_notice_key(source, '*'),)).fetchall()
+        now = self._now().isoformat()
+        return tuple(row['id'] for row in rows if row['due_at'] <= now
+                     and (not row['next_attempt_at'] or row['next_attempt_at'] <= now))
+
+    def _flush_health_notice(self, row_id):
+        with self.store.transaction():
+            row = self._refresh_pending(row_id)
+        if row is not None:
+            deliver(self.store, self.notifier, self._now, [row], revalidate=self._delivery_rows)
+
+    def _flush(self, *, exclude_ids=()):
         now = self._now().isoformat()
         ids = self.db.execute('''SELECT id FROM outbox WHERE sent_at IS NULL AND dirty=1
             UNION SELECT id FROM outbox INDEXED BY outbox_ready WHERE sent_at IS NULL
@@ -1414,9 +1442,12 @@ class Engine:
         for offset in range(0, len(ids), 256):
             with self.store.transaction():
                 for queued in ids[offset:offset + 256]:
-                    self._refresh_pending(queued['id'])
+                    if queued['id'] not in exclude_ids:
+                        self._refresh_pending(queued['id'])
         ready = self.db.execute('''SELECT * FROM outbox INDEXED BY outbox_ready WHERE sent_at IS NULL
             AND max(due_at,coalesce(next_attempt_at,due_at))<=? ORDER BY id''', (now,)).fetchall()
+        if exclude_ids:
+            ready = [row for row in ready if row['id'] not in exclude_ids]
         self.report.sent += deliver(self.store, self.notifier, self._now, ready,
                                     revalidate=self._delivery_rows,
                                     unknown_section=lambda: unknowns.section(
@@ -1443,7 +1474,8 @@ class Engine:
                 ready.append(row)
         return ready
 
-    def run_cycle(self, ingests: Sequence[IngestResult], *, release_checks=True, after_ingest=None) -> CycleReport:
+    def run_cycle(self, ingests: Sequence[IngestResult], *, release_checks=True, after_ingest=None,
+                  failed_poll_source=None, attempted_notices=()) -> CycleReport:
         self.report = self._pending_report
         self._pending_report = CycleReport()
         self._health_verdicts = {}
@@ -1456,9 +1488,10 @@ class Engine:
         for ingest in sorted((i for i in ingests if i.source != 'cvelist'), key=lambda i: order[i.source]):
             with self.store.transaction():
                 self._ingest(ingest)
-        self._retry_records()
+        self._retry_records(failed_poll_source)
         with self.store.transaction():
-            watchlist_written = self._finish_health()
+            watchlist_written = (self._finish_health() if failed_poll_source is None
+                                 else self._finish_health(failed_poll_source))
             self.store.prune_records(self._now(), self.config.retention_days,
                                      keep=self.acceptance_holds)
             if not self.store.get_meta('baseline_complete') and all(
@@ -1476,10 +1509,10 @@ class Engine:
             self._acceptance_lapses()
         if after_ingest is not None:
             after_ingest()
-        if not release_checks:
+        if attempted_notices:
+            self._flush(exclude_ids=attempted_notices)
+        else:
             self._flush()
-            return self.report
-        self._flush()
-        if self.release_checker is not None:
+        if release_checks and self.release_checker is not None:
             self.release_checker.check(self)
         return self.report

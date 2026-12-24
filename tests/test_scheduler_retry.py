@@ -92,8 +92,10 @@ class SchedulerRetryTests(unittest.TestCase):
 
         self.assertEqual([call.args[0] for call in self.poll.call_args_list],
                          [start + timedelta(minutes=i) for i in range(11)])
-        self.sources['kev'].poll.assert_not_called()
-        self.sources['epss'].poll.assert_not_called()
+        # A raising CVE List poll no longer blocks the others; each polls
+        # once and keeps its normal interval. Notices are unchanged.
+        self.sources['kev'].poll.assert_called_once()
+        self.sources['epss'].poll.assert_called_once()
         self.assertEqual(self.engine.notifier.delivered, [
             dict(t='2026-11-03T00:00:00Z', watch='', record='cvelist',
                  reasons=['unhealthy'], urgency='health'),
