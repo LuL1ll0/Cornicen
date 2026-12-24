@@ -15,7 +15,8 @@ concurrency:
 jobs:
   gate:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # The gate takes 27 to 45 minutes on a hosted runner; 45 cancelled a healthy run.
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
