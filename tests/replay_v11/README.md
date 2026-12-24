@@ -507,7 +507,6 @@ reject the mutation; all three failed against the original comparison because
 it accepted their mutations.
 Test 56 covers 410 injection indices: 278 record, 36 alias, 64 enqueue, 32 ack.
 
-
 `v1_cycle_hashes.json` is a separate per-cycle reference derived from the
 v0.1.16 source copy after all 118 source/input hashes matched `capture.json`.
 It never updates `tests/replay/` or `tests/fixtures/v0116_frozen/`.
@@ -535,6 +534,44 @@ fields are inside the empty advisories table and are never projection material;
 `advisory_history:*` keys are forbidden. Production descriptors remain loaded;
 no fixture adapter or production factory is installed. Spies on factory,
 poll, audit, retry and HTTP transport plus a socket guard check zero activity.
+
+### Recognising commit sites
+
+The recognition tests run every replay v11 timeline, including the adapter
+families outside the F4 aggregate. They compare the observed transaction-site
+counts with `SITE_COUNTS` and require each `SKIPPED_SITES` entry to be reached.
+The inventory also replays interrupted actions to reach Debian settlement,
+Cisco and MSRC staged-container recovery, and Debian and Synology rebaseline
+writes made during retry.
+
+If a transaction must be left outside crash injection, add one entry to
+`SKIPPED_SITES` with its repository-relative file, function, and the one-based
+position of its `.transaction()` call in that function. Specify the scenario
+families that skip it and give a non-empty, non-whitespace reason that names
+what the site writes. The phrase “not yet crashed” marks a site waiting for
+later work. Update `SITE_COUNTS` with the number of distinct sites the
+scenarios exercise in that file and function.
+Use a crash kind for a commit the harness should inject, and add a scenario
+when the commit has no replay coverage. Run
+`PYTHONPATH=src python3 -m unittest tests.test_crash_replay_recognition`.
+
+Recognition has five limits, none met by the product code today:
+
+- Two `.transaction()` calls on one source line both resolve to the first
+  call's position, so the second call's skip entry reads as unreached.
+
+- A skip entry for a function in `msrc_csaf.py`, `cisco_csaf.py` or
+  `csaf_directory.py` is overridden by the file-wide CSAF crash kind.
+- A transaction inside a nested function counts toward the enclosing
+  function's positions.
+- A function whose closing `):` sits at column zero cannot be parsed for
+  positions, and the recognition tests error.
+- A failure while restoring the backend after a scenario hides a pending
+  recognition error.
+
+`tests/crash_replay_review_legacy.py` is a frozen copy of the wrapper from
+before recognition existed. Only tests import it, and no test checks that it
+stays equal to that release.
 
 Known limits (v0.2.0)
 ---------------------
