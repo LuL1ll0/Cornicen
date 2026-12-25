@@ -89,6 +89,16 @@ class LatestReleaseTests(unittest.TestCase):
         return [r for r in self.store.connection.execute('SELECT * FROM outbox WHERE sent_at IS NULL')
                 if json.loads(r['body_json']).get('release_behind')]
 
+    def test_opaque_release_tag_case_is_comparable(self):
+        text = WATCH.replace('4.2.0', 'build-a').replace('semver', 'opaque')
+        text += 'latest_release = "github:example-org/widget"\nrelease_tag_prefix = "v"\n'
+        self.engine.reload_watches(load_watchlist_text(text))
+        self.response('vBUILD-A')
+        self.cycle()
+        detail, = self.store.connection.execute("SELECT detail FROM health WHERE source='releases'").fetchone()
+        self.assertIn('compared: 1; could not compare: 0', detail)
+        self.assertEqual(self.events(), [])
+
     def test_latest_release_no_field_no_request(self):
         self.cycle()
         self.assertEqual(self.opener.requests, [])

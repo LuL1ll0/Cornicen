@@ -97,6 +97,32 @@ scheme = "semver"
         self.assertEqual(self.invoke('healthcheck')[0], 1)
         self.assertFalse((self.root / 'missing.db').exists())
 
+    def test_status_reports_legacy_watchlist_dead_letter_error(self):
+        record_id = 'CVE-2026-1234'
+        store = Store(str(self.db))
+        with contextlib.closing(store.connection) as db:
+            db.execute('DROP TABLE dead_letters')
+            db.execute('CREATE TABLE dead_letters(id INTEGER PRIMARY KEY, source TEXT, '
+                       'record_id TEXT, json TEXT, detail TEXT, failed_at TEXT)')
+            failed_at = '2026-11-04T07:00:00+00:00'
+            db.execute('INSERT INTO dead_letters VALUES (?,?,?,?,?,?)',
+                       (1, 'watchlist', record_id, '{}', 'rematch failed', failed_at))
+            db.execute('INSERT INTO health VALUES (?,?,?,?)',
+                       ('watchlist', 'unhealthy', failed_at, f'Dead-letter records: {record_id}'))
+        before = self.db.read_bytes()
+        for json_status in (False, True):
+            with self.subTest(json_status=json_status):
+                code, output = self.invoke('status', *(['--json'] if json_status else []))
+                self.assertEqual(code, 0, output)
+                if json_status:
+                    watchlist = json.loads(output)['sources']['watchlist']
+                    self.assertEqual(watchlist['state'], 'unhealthy')
+                    self.assertIn(f'{record_id}: rematch failed', watchlist['detail'])
+                else:
+                    self.assertIn(f'watchlist: unhealthy; Dead-letter records: {record_id}', output)
+                    self.assertIn(f'{record_id}: rematch failed', output)
+                self.assertEqual(self.db.read_bytes(), before)
+
     def test_replay_reports_each_expected_cve(self):
         acceptance = self.root / 'acceptance.toml'
         acceptance.write_text('[[expect]]\nwatch_id = "one"\ncve = "CVE-2026-1234"\n')

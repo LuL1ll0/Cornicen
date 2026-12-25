@@ -33,13 +33,22 @@ class CliDiagnosticsTests(unittest.TestCase):
         self.watch = Watch('w', 'Service', (('acme', 'server'),), (),
                            '1.0', Scheme.DOTTED, False)
 
-    def output(self, rec):
+    def output(self, rec, days=90):
         self.store.put_record(CVE, rec, NOW.isoformat())
         output = io.StringIO()
         with contextlib.redirect_stdout(output):
-            status = watch_check(self.store, (self.watch,), self.aliases, 90, NOW)
+            status = watch_check(self.store, (self.watch,), self.aliases, days, NOW)
         self.assertEqual(status, 0)
         return output.getvalue()
+
+    def test_preview_accepts_history_window_before_year_one(self):
+        self.assertEqual(self.output(record('acme', 'different', '2000-01-01'), days=10**12),
+                         f'w: matched none; near misses {CVE}\n')
+
+    def test_malformed_retry_does_not_hide_valid_sibling(self):
+        self.store.put_record('@payload:legacy', {'cveMetadata': []}, NOW.isoformat())
+        self.assertEqual(self.output(record('acme', 'different')),
+                         f'w: matched none; near misses {CVE}\n')
 
     def test_near_miss_requires_vendor_or_product_overlap(self):
         for vendor, product, expected in (

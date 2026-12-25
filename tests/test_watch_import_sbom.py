@@ -91,6 +91,20 @@ class WatchImportSBOMTests(unittest.TestCase):
     def assert_failure(self, fmt, reason):
         self.assertEqual(self.run_import(fmt), (1, f'command failed: ValueError: {reason}\n', ''))
 
+    def test_versionless_npm_scope_is_not_a_version_delimiter(self):
+        text = self.draft('cyclonedx', cyclonedx([
+            dict(purl='pkg:npm/@scope/relay'), dict(purl='pkg:npm/%40scope/relay'),
+            dict(purl='pkg:npm/@scope/relay@1.0.0'),
+        ]), 'items 3, watches 1, stubs 2')
+        self.assertEqual(markers(text), [(1, 'stub: no version'), (2, 'stub: no version'), (3, 'watch')])
+
+    def test_uppercase_purl_scheme_keeps_first_pin(self):
+        text = self.draft('cyclonedx', cyclonedx([
+            dict(purl='PKG:npm/atlas@1.0.0'), dict(purl='pkg:npm/atlas@2.0.0'),
+        ]), 'items 2, watches 1, stubs 1')
+        watches, _ = load_document_text(text)
+        self.assertEqual([(watch.name, watch.version) for watch in watches], [('atlas', '1.0.0')])
+
     def test_sb_1_golden_files(self):
         expected = {
             'cyclonedx': [

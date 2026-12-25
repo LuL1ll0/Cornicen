@@ -152,11 +152,13 @@ def decode_purl_field(raw):
 
 
 def parse_purl(raw):
-    if not raw.startswith('pkg:'):
+    if raw[:4].lower() != 'pkg:':
         raise failure(BAD_PURL)
     main, subpath, _ = raw[4:].partition('#')
     main, query, params = main.partition('?')
     path, at, version = main.rpartition('@')
+    if at and '/' in version and path.lower() == 'npm/':
+        at = ''
     segments = [part for part in (path if at else main).split('/') if part]
     if len(segments) < 2:
         raise failure(BAD_PURL)
