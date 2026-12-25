@@ -83,6 +83,18 @@ scheme = "semver"
     def changed(self):
         self.list.write_text(self.list.read_text() + '\n# changed\n')
 
+    def test_bad_reference_and_duplicate_pin_point_to_their_entries(self):
+        second = self.watch_text.replace('pinned-orbit', 'second')
+        self.pinned.write_text(self.watch_text + second)
+        entries = (('second', 'CVE-2099-0001'), ('missing', 'CVE-2099-0002'))
+        with self.assertRaises(acceptance.AcceptanceError) as caught:
+            acceptance.load_watches(self.pinned, entries)
+        self.assertIn('acceptance list entry 2:', caught.exception.public_message)
+        self.pinned.write_text(self.watch_text + self.watch_text + second)
+        with self.assertRaises(acceptance.AcceptanceError) as caught:
+            acceptance.load_watches(self.pinned, entries[:1])
+        self.assertIn('acceptance watch list entry 2:', caught.exception.public_message)
+
     def test_all_pass_healthy_without_event(self):
         self.scheduler.tick()
         self.assertEqual(self.health()['state'], 'healthy')

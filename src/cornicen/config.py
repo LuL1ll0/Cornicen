@@ -195,6 +195,8 @@ def load_config(path: Path, env: Mapping[str, str]) -> Config:
     user_agent = string("user_agent", f"Cornicen/{__version__} (+https://github.com/{owner}/cornicen)")
     if _has_control(owner) or _has_control(user_agent):
         raise ValueError(FixedDiagnostic("owner and user_agent must not contain control characters"))
+    if any(ord(char) > 255 for value in (user_agent, *overrides.values()) for char in value):
+        raise ValueError(FixedDiagnostic("User-Agent is invalid"))
     ntfy_url = string("ntfy_url", "https://ntfy.sh")
     try:
         url = urlsplit(ntfy_url)
@@ -315,7 +317,10 @@ def load_config(path: Path, env: Mapping[str, str]) -> Config:
         ntfy_token=token, epss_threshold=float(threshold), digest_time=digest,
         epss_rearm_ratio=float(ratio), epss_crossing=crossing,
         timezone=timezone, overdue_minutes=settings.get("overdue_minutes", 60),
-        user_agent=user_agent, user_agent_overrides=overrides,
+        user_agent=user_agent,
+        user_agent_overrides={
+            host.lower(): overrides.get(host.lower(), agent) for host, agent in overrides.items()
+        },
         retention_days=settings.get("retention_days", 365),
         notifier=notifier, notification_path=notification_path, allow_shared_token_file=allow_shared,
         download_budgets=budgets, accept_warn_days=settings.get("accept_warn_days", 180),

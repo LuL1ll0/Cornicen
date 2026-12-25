@@ -17,6 +17,69 @@ PINNED = ROOT / '.build/v11/v0116/src'
 
 
 class UpgradeReadonlyTests(unittest.TestCase):
+    def test_failed_outbox_listing_reads_legacy_fields(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+
+        from cornicen.cli import outbox_list
+        from cornicen.store import Store
+
+        store = Store(':memory:')
+        self.addCleanup(store.connection.close)
+        db = store.connection
+        db.executescript("""
+            CREATE TABLE outbox(id INTEGER PRIMARY KEY, pair_key TEXT, urgency TEXT, reasons_json TEXT,
+                body_json TEXT, due_at TEXT, attempts INTEGER, next_attempt_at TEXT, sent_at TEXT);
+            CREATE TABLE events(watch_id TEXT, record_id TEXT, created_at TEXT);
+            INSERT INTO events VALUES ('w','CVE-2099-0001','2099-01-01T00:00:00+00:00');
+            INSERT INTO outbox VALUES (1,'w|CVE-2099-0001','normal','[]','{}',
+                '2099-01-02T00:00:00+00:00',1,'2099-01-03T00:00:00+00:00',NULL);
+        """)
+        before = list(db.execute('PRAGMA table_info(outbox)'))
+        output = StringIO()
+        with redirect_stdout(output):
+            self.assertEqual(outbox_list(store, failed=True), 0)
+        line, count = output.getvalue().splitlines()
+        row = json.loads(line)
+        self.assertEqual(row['enqueued_at'], '2099-01-01T00:00:00+00:00')
+        self.assertEqual(row['eligible_at'], '2099-01-03T00:00:00+00:00')
+        self.assertEqual(row['revalidation'], 'awaiting revalidation')
+        self.assertEqual(count, 'Pending rows: 1')
+        self.assertEqual(list(db.execute('PRAGMA table_info(outbox)')), before)
+
+    def test_reports_read_pre_alias_pairs_without_migrating(self):
+        from argparse import Namespace
+        from contextlib import redirect_stdout
+        from io import StringIO
+        from types import SimpleNamespace
+
+        from cornicen.cli import report
+        from cornicen.store import Store
+
+        store = Store(':memory:')
+        self.addCleanup(store.connection.close)
+        db = store.connection
+        db.executescript("""
+            CREATE TABLE pairs(watch_id TEXT, record_id TEXT, state TEXT,
+                baseline INTEGER, exploited INTEGER, evidence TEXT);
+            CREATE TABLE epss(cve TEXT PRIMARY KEY, score REAL, pct REAL, date TEXT);
+            INSERT INTO pairs VALUES ('w','CVE-2099-0001','affected',0,0,NULL);
+            INSERT INTO pairs VALUES ('w','CVE-2099-0002','unknown',0,0,NULL);
+        """)
+        config = SimpleNamespace(timezone='UTC')
+        document = ((SimpleNamespace(id='w'),), ())
+        before = list(db.execute('PRAGMA table_info(pairs)'))
+        for group, record_id in (('open', 'CVE-2099-0001'), ('unknown', 'CVE-2099-0002')):
+            with self.subTest(group=group):
+                args = Namespace(group=[group], watch=None, format='jsonl')
+                output = StringIO()
+                with redirect_stdout(output):
+                    self.assertEqual(report(store, args, config=config, document=document), 0)
+                result = json.loads(output.getvalue())
+                self.assertEqual((result['group'], result['record_id'], result['alias_map_version']),
+                                 (group, record_id, None))
+        self.assertEqual(list(db.execute('PRAGMA table_info(pairs)')), before)
+
     def test_unmigrated_commands_equal_pinned(self):
         if not (PINNED / 'cornicen/store.py').is_file():
             # The pinned tree is gitignored (recreate: git archive 1c97d0d src tests tools

@@ -321,7 +321,7 @@ def _watch(entry: dict) -> Watch:
 def load_document_text(text: str):
     try:
         document = tomllib.loads(text)
-    except (tomllib.TOMLDecodeError, RecursionError) as error:
+    except (ValueError, RecursionError) as error:
         raise _validation_error([toml_error("watch list", error, text)]) from None
     problems = ["watch list: unknown table; expected watch or accept"
                 for key in document if key not in {"watch", "accept"}]

@@ -65,6 +65,24 @@ owner = "examplecorp"
     def test_explicit_user_agent(self):
         self.assertEqual(self.load('user_agent = "Example/1"').user_agent, "Example/1")
 
+    def test_user_agents_require_latin_one(self):
+        for template in ('user_agent = "{}"', '[user_agent_overrides]\n"example.invalid" = "{}"'):
+            with self.subTest(template=template):
+                self.load(template.format('Café/1'))
+                with self.assertRaisesRegex(ValueError, 'User-Agent is invalid'):
+                    self.load(template.format('Example — 1'))
+
+    def test_user_agent_override_hosts_are_lowercase(self):
+        config = self.load('[user_agent_overrides]\n"API.Example.invalid" = "Example/2"')
+        self.assertEqual(config.user_agent_overrides, {"api.example.invalid": "Example/2"})
+
+    def test_exact_lowercase_user_agent_override_wins_in_either_order(self):
+        entries = ('"www.cisa.gov" = "Current/1"', '"WWW.Cisa.Gov" = "Old/9"')
+        for ordered in (entries, entries[::-1]):
+            with self.subTest(ordered=ordered):
+                config = self.load('\n'.join(('[user_agent_overrides]', *ordered)))
+                self.assertEqual(config.user_agent_overrides['www.cisa.gov'], 'Current/1')
+
     def test_token_in_toml_rejected(self):
         with self.assertRaisesRegex(ValueError, "CORNICEN_NTFY_TOKEN") as caught:
             self.load('ntfy_token = "fixture-secret"')

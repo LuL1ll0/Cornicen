@@ -152,13 +152,18 @@ def watch_check(store, watches, aliases, days, now):
         print('scheme warning: ' + warning)
     matched = {watch.id: [] for watch in watches}
     near = {watch.id: [] for watch in watches}
-    cutoff = now - timedelta(days=days)
+    earliest = datetime.min.replace(tzinfo=now.tzinfo)
+    cutoff = now - timedelta(days=days) if days <= (now - earliest).days else earliest
     rows = store.connection.execute('SELECT * FROM records ORDER BY id') if store else ()
     found = False
     for row in rows:
         found = True
         record = _record(row)
-        text = record.get('cveMetadata', {}).get('datePublished') or row['ingested_at']
+        if not isinstance(record, dict):
+            continue
+        metadata = record.get('cveMetadata')
+        text = metadata.get('datePublished') if isinstance(metadata, dict) else None
+        text = text or row['ingested_at']
         try:
             if not isinstance(text, str):
                 raise ValueError('Publication date must be a string')
@@ -305,19 +310,29 @@ def explain(store, watches, aliases, cve, watch_id):
 
 
 def outbox_list(store, failed):
+    db = store.connection
+    columns = {row['name'] for row in db.execute('PRAGMA table_info(outbox)')}
+    legacy_events = 'enqueued_at' not in columns and db.execute('PRAGMA table_info (events)').fetchone()
     query = '''SELECT *, max(due_at,coalesce(next_attempt_at,due_at)) AS eligible_at
                FROM outbox WHERE sent_at IS NULL'''
     if failed:
         query += ' AND attempts > 0'
     count = 0
-    for row in store.connection.execute(query + ' ORDER BY eligible_at,id'):
+    for row in db.execute(query + ' ORDER BY eligible_at,id'):
         body = json.loads(row['body_json'])
-        item = {key: row[key] for key in ('id', 'urgency', 'enqueued_at', 'due_at',
+        item = {key: row[key] for key in ('id', 'urgency', 'due_at',
                                          'attempts', 'next_attempt_at', 'eligible_at')}
+        if legacy_events:
+            created, = db.execute("SELECT min(created_at) FROM events WHERE watch_id || '|' || record_id = ?",
+                                  (row['pair_key'],)).fetchone()
+            item['enqueued_at'] = created or row['due_at']
+        else:
+            item['enqueued_at'] = row['enqueued_at'] if 'enqueued_at' in columns else row['due_at']
+        dirty = row['dirty'] if 'dirty' in columns else True
         item.update(watch_id=body.get('watch_id'), record_id=body.get('record_id'),
                     component=None if body.get('watch_id') else body.get('record_id'),
                     pair_key=row['pair_key'], reasons=json.loads(row['reasons_json']),
-                    revalidation='awaiting revalidation' if row['dirty'] else 'clean')
+                    revalidation='awaiting revalidation' if dirty else 'clean')
         if 'accepted' in body:
             item['accepted'] = body['accepted']
         if 'acceptance_lapsed' in body:
@@ -412,8 +427,11 @@ def _accept_warnings(store, watches, entries, aliases, now, config):
         elif entry.watch.casefold() in by_id:
             row = store.connection.execute('SELECT json FROM records WHERE id=?', (entry.cve,)).fetchone()
             kev = store.connection.execute('SELECT json FROM kev WHERE cve=?', (entry.cve,)).fetchone()
-            if row is None or not _active(resolve(_record(row), json.loads(kev[0]) if kev else None,
-                                                  by_id[entry.watch.casefold()], aliases, packages=True)):
+            record = _record(row) if row else None
+            if row is None and kev and store.get_meta('kev_only:' + entry.cve):
+                record = {'cveMetadata': {'cveId': entry.cve}}
+            if not _active(resolve(record, json.loads(kev[0]) if kev else None,
+                                   by_id[entry.watch.casefold()], aliases, packages=True)):
                 warnings.append(f'{label}: matches nothing')
     for warning in warnings:
         print('accept warning: ' + warning)
@@ -456,6 +474,22 @@ def _status_source(source, store, now, config):
     if source == 'synology':
         from cornicen.sources.synology_rss import SynologyState
         detail = '; '.join((detail, *SynologyState(store).status_details()))
+    secrets = (config.ntfy_token, config.github_token, config.deadman_url,
+               config.webhook_url, config.webhook_secret)
+    detail = safe_message(RuntimeError(detail), *secrets)
+    if source == 'watchlist' and detail.startswith('Dead-letter records:'):
+        db = store.connection
+        columns = {row['name'] for row in db.execute('PRAGMA table_info (dead_letters)')}
+        error_column = 'last_error' if 'last_error' in columns else 'detail'
+        rows = db.execute(
+            f"SELECT record_id, {error_column} AS last_error FROM dead_letters "
+            "WHERE source='watchlist' ORDER BY record_id"
+        ).fetchall()
+        for row in rows:
+            record_id = safe_message(RuntimeError(row['record_id']), *secrets)
+            error = safe_message(RuntimeError(row['last_error']), *secrets)
+            if len(rows) > 1 or record_id not in detail or error not in detail:
+                detail += f'; {record_id}: {error}'
     return state, detail
 
 
@@ -483,7 +517,7 @@ def status_json(store, now, config, *, document=None, binding=None):
             cursor = store.connection.execute(
                 'SELECT value,content_time FROM cursors WHERE source=?', (source,)).fetchone()
             result['sources'][source] = dict(
-                state=state, detail=safe_message(RuntimeError(detail), config.ntfy_token, config.github_token, config.deadman_url, config.webhook_url, config.webhook_secret),
+                state=state, detail=detail,
                 cursor=cursor['value'] if cursor else None,
                 content_time=cursor['content_time'] if cursor else None)
         result.update(available=True, container_healthy=container_healthy(store, now, config),
@@ -527,7 +561,11 @@ def report(store, args, eol_ids=(), config=None, now=None, *, document=None, bin
             entry = by_pair.get((row['watch_id'].casefold(), row['record_id']))
             return {key: entry[key] for key in ('reason', 'until', 'version', 'state')} if entry else None
 
-        pair_columns = 'SELECT watch_id,record_id,state,alias_map_version FROM pairs WHERE '
+        columns = {row['name'] for row in store.connection.execute('PRAGMA table_info(pairs)')}
+        selected_columns = 'watch_id,record_id,state,alias_map_version'
+        if 'alias_map_version' not in columns:
+            selected_columns = selected_columns.replace('alias_map_version', 'NULL AS alias_map_version')
+        pair_columns = f'SELECT {selected_columns} FROM pairs WHERE '
         groups = (
             ('Baseline: affected', pair_columns + "baseline=1 AND state='affected'"),
             ('Baseline: exploited (unknown version)', pair_columns +
@@ -552,7 +590,14 @@ def report(store, args, eol_ids=(), config=None, now=None, *, document=None, bin
             current_ids = {watch.id.casefold() for watch in watches}
             if watch_ids:
                 current_ids.intersection_update(watch_ids)
-            for row in unknowns.rows(store.connection, current_ids):
+            if current_ids and 'alias_map_version' not in columns:
+                rows = store.connection.execute(f"""SELECT {selected_columns}, evidence FROM pairs
+                    WHERE state='unknown' AND exploited = 0 ORDER BY watch_id,record_id""")
+                rows = (row for row in rows if row['watch_id'] is not None
+                        and row['watch_id'].casefold() in current_ids)
+            else:
+                rows = unknowns.rows(store.connection, current_ids)
+            for row in rows:
                 entry = annotation(row)
                 unknown_accepted += entry is not None and entry['state'] == 'active'
                 unknown_items.append(dict(
@@ -682,7 +727,6 @@ def _status(store, args, config, now, document, binding, eol_ids, output):
     sources.update(active_sources(store, config))
     for source in sorted(sources):
         state, detail = _status_source(source, store, now(), config)
-        detail = safe_message(RuntimeError(detail), config.ntfy_token, config.github_token, config.deadman_url, config.webhook_url, config.webhook_secret)
         print(f'{source}: {state}; {detail}')
     if store.get_meta(cvelist_gap.DAYS) is not None:
         for line in cvelist_gap.status_lines(cvelist_gap.status(store, now())):

@@ -66,16 +66,21 @@ def load_watches(path, entries):
         raw = document.get('watch', [])
         if not isinstance(raw, list):
             raise ValueError
-        watches = []
+        by_id, seen = {}, set()
         for number, entry in enumerate(raw, 1):
             if not isinstance(entry, dict) or entry.keys() - {
                     'id', 'name', 'match', 'product_only', 'version', 'scheme', 'eol', 'package'}:
                 raise ValueError
-            watches.append(_watch(entry))
-        by_id = {watch.id: watch for watch in watches}
-        if (len({watch.id.casefold() for watch in watches}) != len(watches)
-                or any(watch_id not in by_id for watch_id, _ in entries)):
-            raise ValueError
+            watch = _watch(entry)
+            key = watch.id.casefold()
+            if key in seen:
+                raise ValueError
+            seen.add(key)
+            by_id[watch.id] = watch
+        for index, (watch_id, _) in enumerate(entries, 1):
+            if watch_id not in by_id:
+                raise AcceptanceError(FixedDiagnostic(
+                    f'acceptance list entry {index}: unknown watch id'))
         return by_id
     except AcceptanceError:
         raise

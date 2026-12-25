@@ -609,6 +609,33 @@ class AcceptTests(unittest.TestCase):
         for line in out.splitlines():
             json.loads(line)
 
+    def test_strict_acceptance_check_uses_kev_only_candidate_identity(self):
+        self.path.write_text(WATCH + ENTRY.replace('2026-11-04', '2026-11-05'))
+        self.start(self.path.read_text())
+        self.engine.run_cycle([self.kev()])
+        self.assertTrue(self.store.get_meta('kev_only:CVE-2026-0001'))
+        self.assertEqual(self.invoke('watch', 'check', '--strict')[0], 0)
+        self.path.write_text(self.path.read_text().replace('fictional:proxy', 'other:product'))
+        code, output, _ = self.invoke('watch', 'check', '--strict')
+        self.assertEqual(code, 1)
+        self.assertIn('matches nothing', output)
+
+    def test_status_displays_each_watchlist_dead_letter_and_error(self):
+        self.start()
+        failures = [(f'CVE-2026-{1000 + index}', f'ValueError: Rematch failed at position {index}')
+                    for index in range(20)]
+        for record_id, error in failures:
+            for _ in range(5):
+                self.engine._retry('watchlist', record_id, error)
+        self.engine._watchlist_health()
+        for args in (('status',), ('status', '--json')):
+            with self.subTest(args=args):
+                code, output, _ = self.invoke(*args)
+                self.assertEqual(code, 0)
+                detail = json.loads(output)['sources']['watchlist']['detail'] if args[-1] == '--json' else output
+                for record_id, error in failures:
+                    self.assertIn(f'{record_id}: {error}', detail)
+
     def test_watch_check_lists_acceptances_and_warnings(self):  # T19
         text = WATCH + ENTRY.replace('2026-11-04', '2020-01-01') + ENTRY.replace('0001', '0002').replace('2026-11-04', '2099-01-01')
         self.path.write_text(text)

@@ -31,6 +31,11 @@ scheme = "semver"
 
 
 class WatchlistTests(unittest.TestCase):
+    def test_oversized_toml_integer_is_rejected(self):
+        with self.assertRaises(WatchlistError) as caught:
+            load_watchlist_text(WATCH.replace('"v1.25.3"', '9' * 5000))
+        self.assertIn('watch list file is not valid TOML', str(caught.exception))
+
     def test_unknown_top_level_keys(self):
         with self.assertRaises(WatchlistError) as caught:
             load_watchlist_text('[[watches]]\nid = "oops"\n[[watchs]]\nid = "oops"\n')

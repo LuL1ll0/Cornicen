@@ -12,7 +12,8 @@ from datetime import datetime, timedelta
 from hashlib import sha256
 import json
 
-from cornicen.versions import compare
+from cornicen.identity import normalise
+from cornicen.versions import Scheme, compare
 from cornicen.store import TransactionAborted
 from cornicen.watchlist import product_label
 
@@ -20,9 +21,16 @@ from cornicen.watchlist import product_label
 def release_behind(watch, tag):
     if not watch.latest_release:
         return False
+    return _compare_tag(watch, tag) == 1
+
+
+def _compare_tag(watch, tag):
     prefix = watch.release_tag_prefix
     version = tag.removeprefix(prefix) if prefix else tag
-    return compare(version, watch.version, watch.scheme) == 1
+    installed = watch.version
+    if watch.scheme == Scheme.OPAQUE:
+        version, installed = normalise(version), normalise(installed)
+    return compare(version, installed, watch.scheme)
 
 
 def repositories_for(engine):
@@ -154,8 +162,7 @@ class ReleaseChecker:
                 if tag is None:
                     unknown += 1
                     continue
-                version = tag.removeprefix(watch.release_tag_prefix) if watch.release_tag_prefix else tag
-                result = compare(version, watch.version, watch.scheme)
+                result = _compare_tag(watch, tag)
                 if result is None:
                     unknown += 1
                     continue
