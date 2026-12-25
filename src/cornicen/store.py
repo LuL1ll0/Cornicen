@@ -517,6 +517,8 @@ class Store:
             AND CAST(json_extract(body_json,'$.record_id') AS TEXT)=?""", (record_id,))
 
     def prune_records(self, now, retention_days, keep=()):
+        if retention_days >= now.toordinal():
+            return
         cutoff = (now - timedelta(days=retention_days)).isoformat()
         self.connection.execute("""DELETE FROM records WHERE ingested_at < ?
             AND NOT EXISTS (SELECT 1 FROM pairs WHERE record_id=records.id)
