@@ -144,6 +144,8 @@ A watch `version` may be a single version or a range: comma-separated comparator
 
 The file is re-read on change. A reload is validated whole and applied atomically, or rejected with the previous list kept and a health warning raised. After a valid reload, every changed watch is **re-matched against stored records**: a change that newly makes a watch affected produces new-match events; a change that clears it produces nothing.
 
+Only a successful pass over all current watches clears a saved watch-list retry or dead letter. A partial edit applies the changed watches and makes any outstanding rematch for the record due in the same cycle. The watch-list warning stays active while a retry or dead letter remains.
+
 Removed watches lose their stored pairs silently, without correction notices.
 If `applied_watches` is missing on a non-empty database, startup recovers the
 previous watch IDs from stored pair owners and re-matches current watches.
@@ -338,7 +340,9 @@ If it becomes not affected before delivery, the waiting alert is dropped.
 
 ### 7.3 Baseline
 
-Classification is by **where a record came from**, not when it was processed: every record in the bootstrap's CVE List snapshot is baseline, whenever bootstrap gets to it; every record arriving in a delta release after that snapshot is new. Likewise, every entry in the first KEV catalog fetched is baseline for KEV-added events. Baseline pairs are recorded, not notified. Baseline completes only when every v1 source has completed once; a crashed bootstrap resumes from completed-source markers and never re-classifies records already ingested. On completion, one summary notification is sent ("baseline: 14 historical matches, 2 exploited — run `cornicen report`").
+During bootstrap, records from the CVE List snapshot are historical and records arriving in a later delta release are new. Entries in the first KEV catalog are historical for KEV-added events. Watch-list reloads keep the historical treatment of matches based only on that catalog. Baseline completes when every v1 source has completed once. An interrupted bootstrap resumes from completed-source markers and sends one summary when it finishes ("baseline: 14 historical matches, 2 exploited — run `cornicen report`").
+
+After bootstrap, CVE List retries and KEV catalog evaluations can alert on newly active matches even when the record was in the snapshot or the first catalog. A KEV catalog evaluation keeps an already-active historical match quiet for new-match alerts. If a historical match was unknown and a later KEV listing activates it, the notification includes both "new match" and "KEV added". Previously missed alerts are left as recorded.
 
 ### 7.4 Urgency
 
@@ -495,7 +499,7 @@ There is no email notifier; ntfy server forwarding owns all mail credentials.
 - One container, one process, internal scheduler, SQLite in a volume.
 - Polls: CVE List hourly, KEV every 6 h, EPSS hourly until today's UTC scores are stored then at the next UTC day, outbox continuously.
 - Budget: ≤256 MB steady state; bootstrap streams the snapshot rather than holding it in memory.
-- Retention: record history prunable by setting; event keys and baseline markers never pruned.
+- Retention prunes eligible records strictly older than the configured cutoff. If the cutoff would fall before year 1, the cycle keeps all dated records and finishes normally. Event keys and baseline markers persist.
 - Python (§13).
 
 ### Local CLI commands

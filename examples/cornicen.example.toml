@@ -17,6 +17,7 @@ timezone = "UTC"
 overdue_minutes = 60
 # Warn about accept dates farther away than this many days.
 accept_warn_days = 180
+# A cutoff before year 1 keeps all dated records.
 retention_days = 365
 
 # Optional acceptance self-test. Set both paths or leave both absent.

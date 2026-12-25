@@ -1,3 +1,4 @@
+from dataclasses import replace
 import json
 import sqlite3
 from datetime import datetime, timedelta, timezone
@@ -7,6 +8,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import Mock, patch
 
+from cornicen import applicability
 from cornicen.config import Config
 from cornicen.engine import Engine
 from cornicen.identity import AliasMap
@@ -14,7 +16,7 @@ from cornicen.model import FetchStatus, IngestResult, Notification, Origin
 from cornicen.notify.file import FileNotifier
 from cornicen.render import health_body, render
 from cornicen.scheduler import Scheduler
-from cornicen.store import Store
+from cornicen.store import Store, TransactionAborted
 from cornicen.versionsfile import bind_versions, parse_versions
 from cornicen.watchlist import load_document
 from tests.replay.harness import FakeClock
@@ -101,6 +103,74 @@ class ReloadTests(unittest.TestCase):
     def outstanding(self):
         return tuple(self.row("SELECT (SELECT count(*) FROM retry_queue WHERE source='watchlist'), "
                               "(SELECT count(*) FROM dead_letters WHERE source='watchlist')"))
+
+    def rematch_fixture(self, failures):
+        first, = self.engine.watches
+        second = replace(first, id='second')
+        self.engine.reload_watches((first, second))
+        self.engine.run_cycle([IngestResult('epss', FetchStatus.COMPLETE, Origin.SCORES,
+            None, self.clock(), epss={CVE: (.8, .99)}, epss_date=self.clock().date())])
+        first = replace(first, version='8.2.91')
+        resolve = applicability.resolve
+
+        def fail_first(record, kev, watch, *args):
+            if watch.id == first.id:
+                raise sqlite3.OperationalError('invented busy watch')
+            return resolve(record, kev, watch, *args)
+
+        with patch.object(applicability, 'resolve', side_effect=fail_first):
+            self.engine.reload_watches((first, second))
+            for _ in range(failures - 1):
+                self.engine.run_cycle([])
+        return first, replace(second, version=first.version), fail_first
+
+    def test_partial_edit_preserves_dead_letter_and_delivers_independently(self):
+        first, second, fail_first = self.rematch_fixture(failures=5)
+        self.assertEqual(self.outstanding(), (0, 1))
+        before = self.row('SELECT next_attempt_at FROM dead_letters')[0]
+        self.assertGreater(before, self.clock().isoformat())
+        with patch.object(applicability, 'resolve', side_effect=fail_first):
+            self.engine.reload_watches((first, second))
+            row = self.row('SELECT next_attempt_at FROM dead_letters')
+            self.assertIsNotNone(row, 'partial edit erased the dead letter')
+            self.assertEqual(row[0], self.clock().isoformat())
+            self.engine.run_cycle([])
+        self.assertEqual(self.row('SELECT attempts FROM dead_letters')[0], 6)
+        self.assertEqual(self.state(), 'unhealthy')
+        self.assertEqual(self.rematch_alerts(), ['second'])
+        self.assertEqual(self.row('SELECT state FROM pairs WHERE watch_id=?', (first.id,))[0],
+                         'not_affected')
+        self.engine.reload_watches((first, replace(second, name='Edited second watch')))
+        self.engine.run_cycle([])
+        self.engine.run_cycle([])
+        self.assertEqual(self.outstanding(), (0, 0))
+        self.assertEqual(self.state(), 'healthy')
+        self.assertEqual(self.rematch_alerts(), ['second', first.id])
+
+    def rematch_alerts(self):
+        return [call.args[0].watch_id for call in self.notifier.send.call_args_list
+                if call.args[0].record_id == CVE and call.args[0].reasons == ('new match',)]
+
+    def test_aborted_partial_edit_leaves_queue_for_full_retry(self):
+        first, second, _ = self.rematch_fixture(failures=2)
+        pending = tuple(self.row('SELECT * FROM retry_queue'))
+        rematch = self.engine._rematch_record
+
+        def abort(*args, **kwargs):
+            rematch(*args, **kwargs)
+            self.assertIsNotNone(self.row("SELECT 1 FROM events WHERE watch_id='second'"))
+            self.db.rollback()
+            raise TransactionAborted('invented lost transaction')
+
+        with patch.object(self.engine, '_rematch_record', side_effect=abort):
+            with self.assertRaises(TransactionAborted):
+                self.engine.reload_watches((first, second))
+        self.assertEqual(tuple(self.row('SELECT * FROM retry_queue')), pending)
+        self.assertNotEqual(self.engine.watches[1].version, second.version)
+        self.assertIsNone(self.row("SELECT 1 FROM events WHERE watch_id='second'"))
+        self.engine.run_cycle([])
+        self.assertEqual(self.outstanding(), (0, 0))
+        self.assertEqual(self.rematch_alerts(), [first.id])
 
     def failed_tick(self, message='Invented apply failure', *, observe=None):
         save = self.engine._save_watches

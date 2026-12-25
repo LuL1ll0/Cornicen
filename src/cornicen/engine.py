@@ -108,6 +108,7 @@ class Engine:
         self._pending_report = CycleReport()
         self._reload_report = None
         self._attempted_records = set()
+        self._keep_retry = False
         self._identity_version = None
         with self._reload_transaction():
             validate_watch_transition(store, watches)
@@ -510,7 +511,7 @@ class Engine:
 
     def _evaluate(self, record, record_id, baseline=False, kev_added=False,
                   kev_baseline=False, reload=False, watches=None, resolving_kev_only=False,
-                  revision_corrections=False, advisory_only=False):
+                  revision_corrections=False, advisory_only=False, catalog=False):
         record_id = advisory.canonical_id(self.db, record_id)
         selected = tuple(self.watches if watches is None else watches)
         has_adapters = advisory.has_routing_data(self.db, record_id)
@@ -522,7 +523,7 @@ class Engine:
                 return
         flags = dict(baseline=baseline, kev_added=kev_added, kev_baseline=kev_baseline,
                      reload=reload, resolving_kev_only=resolving_kev_only,
-                     revision_corrections=revision_corrections)
+                     revision_corrections=revision_corrections, catalog=catalog)
         if record is not None:
             problems = validate.record(record)
             if problems:
@@ -569,7 +570,7 @@ class Engine:
 
     def _evaluate_pairs(self, record, record_id, baseline=False, kev_added=False,
                         kev_baseline=False, reload=False, watches=None, resolving_kev_only=False,
-                        revision_corrections=False, advisory_path=False):
+                        revision_corrections=False, advisory_path=False, catalog=False):
         if record is None and not advisory_path:
             self._health('records', 'unhealthy', 'Missing stored record: ' + record_id)
             return
@@ -579,6 +580,9 @@ class Engine:
         identities = {}
         pairs = {row['watch_id']: row for row in self.db.execute(
             'SELECT * FROM pairs WHERE record_id=?', (record_id,))}
+        suppress_kev_history = kev_baseline and (
+            reload or not self.store.get_meta('baseline_complete')
+            or not self.store.get_meta('kev_initialized'))
         for watch in self.watches if watches is None else watches:
             old = pairs.get(watch.id)
             sibling_only = False
@@ -649,7 +653,8 @@ class Engine:
             if active and not was_active and not advisory_path:
                 self.db.execute('DELETE FROM outbox WHERE pair_key=? AND sent_at IS NULL',
                                 (f'{watch.id}|{record_id}|correction',))
-            if active and (not notified if advisory_path else not was_active) and not baseline and not inherited and not (kev_baseline and historical):
+            silent_history = historical and (suppress_kev_history or (catalog and was_active))
+            if active and (not notified if advisory_path else not was_active) and not baseline and not inherited and not silent_history:
                 self._event(watch.id, record_id, 'new match', episode, body)
             if active and kev_added and not kev_baseline:
                 self._event(watch.id, record_id, 'KEV added', episode, body)
@@ -693,8 +698,9 @@ class Engine:
                     self._attempted_records.add((source, key))
                     self._retry(source, key, str(error))
                     return False
-                for table in ('retry_queue', 'dead_letters'):
-                    self.db.execute(f'DELETE FROM {table} WHERE source=? AND record_id=?', (source, key))
+                if not self._keep_retry:
+                    for table in ('retry_queue', 'dead_letters'):
+                        self.db.execute(f'DELETE FROM {table} WHERE source=? AND record_id=?', (source, key))
             return True
         except TransactionAborted:
             raise
@@ -725,21 +731,24 @@ class Engine:
         if kev:
             self.db.execute('INSERT OR IGNORE INTO kev_seen VALUES (?)', (record_id,))
 
+    def _snapshot_history(self, record_id):
+        return (not self.store.get_meta('baseline_complete')
+                and bool(self.store.get_meta('record_baseline:' + record_id)))
+
     def _evaluate_kev(self, record, record_id):
         seen = self.db.execute('SELECT 1 FROM kev_seen WHERE cve=?', (record_id,)).fetchone()
-        baseline = bool(self.store.get_meta('record_baseline:' + record_id))
-        self._evaluate(record, record_id,
+        baseline = self._snapshot_history(record_id)
+        self._evaluate(record, record_id, catalog=True,
                        baseline=baseline,
                        kev_added=not seen and self._json_row('kev', 'cve', record_id) is not None,
                        kev_baseline=bool(self.store.get_meta('kev_baseline:' + record_id))
-                       or (baseline and not self.store.get_meta('baseline_complete')))
+                       or baseline)
         self.db.execute('INSERT OR IGNORE INTO kev_seen VALUES (?)', (record_id,))
 
     def _rematch_record(self, record, record_id, watches=None, *, revision_corrections=False):
         # Snapshot origin decides history; a first-KEV marker governs only KEV-added
         # events, so it must not turn a delta's new match into a baseline pair.
-        baseline = (not self.store.get_meta('baseline_complete')
-                    and bool(self.store.get_meta('record_baseline:' + record_id)))
+        baseline = self._snapshot_history(record_id)
         # Synthetic KEV-only contexts retain ingestion's historical policy.
         # A KEV marker on a stored CNA record does not make it a baseline match.
         kev_baseline = (bool(self.store.get_meta('kev_only:' + record_id))
@@ -773,7 +782,7 @@ class Engine:
                 continue
             def apply():
                 if source == 'cvelist':
-                    self._apply_record(record, bool(self.store.get_meta('record_baseline:' + record_id)))
+                    self._apply_record(record, self._snapshot_history(record_id))
                 elif source == 'kev':
                     self._evaluate_kev(record, record_id)
                 else:
@@ -1150,10 +1159,26 @@ class Engine:
                         # Outside the record savepoint: failures keep correction policy
                         # for watchlist retries, including across process restarts.
                         self.store.set_meta('matching_revision_retry:' + record_id, '1')
-                    self._isolated('watchlist', record,
-                        lambda record=record, record_id=record_id: self._rematch_record(
-                            record, record_id, watches=changed, revision_corrections=force_all),
-                        key=record_id)
+                    partial = len(changed) != len(watches) and not self.store.get_meta(
+                        'matching_revision_retry:' + record_id)
+                    pending = partial and self.db.execute(
+                        'SELECT 1 FROM retry_queue WHERE source=? AND record_id=? '
+                        'UNION ALL SELECT 1 FROM dead_letters WHERE source=? AND record_id=?',
+                        ('watchlist', record_id, 'watchlist', record_id)).fetchone() is not None
+                    self._keep_retry = pending
+                    try:
+                        self._isolated('watchlist', record,
+                            lambda record=record, record_id=record_id: self._rematch_record(
+                                record, record_id, watches=changed, revision_corrections=force_all),
+                            key=record_id)
+                    finally:
+                        self._keep_retry = False
+                    if pending:
+                        due = self._now().isoformat()
+                        for table in ('retry_queue', 'dead_letters'):
+                            self.db.execute(
+                                f'UPDATE {table} SET next_attempt_at = ? WHERE source=? AND record_id=?',
+                                (due, 'watchlist', record_id))
                 self._watchlist_health(healthy_detail='Watchlist re-match complete', record_healthy=True,
                                        reload_followup=reload_followup)
                 active_ids = {watch.id for watch in watches}

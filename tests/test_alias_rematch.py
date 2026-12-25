@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
-from cornicen import health
+from cornicen import applicability, health
 from cornicen.config import Config
 from cornicen.engine import Engine
 from cornicen.identity import AliasMap
@@ -199,6 +199,103 @@ class AliasRematchTests(unittest.TestCase):
         self.assert_snapshot_silent([CVE])
         summary = next(n for n in self.sent if n.record_id == 'baseline')
         self.assertIn('1 historical matches', summary.body['detail'])
+
+    def retry_snapshot_update(self, *, dead_letter=False, catalog_reload=False):
+        record = self.reset_bootstrap()
+        watch = replace(self.watch, match=(('acme-labs', 'widget-next'),))
+        self.restart(watches=(watch,))
+        snapshot = json.loads(json.dumps(record))
+        snapshot['containers']['cna']['affected'][0]['versions'][0]['version'] = '2.0.0'
+        kev = IngestResult('kev', FetchStatus.COMPLETE, Origin.CATALOG, None, self.now,
+            kev={CVE: {'cveID': CVE, 'vendorProject': 'acme-labs', 'product': 'widget-next',
+                       'dateAdded': '2026-11-03', 'dueDate': '2026-11-24'}})
+        self.engine.run_cycle([
+            IngestResult('cvelist', FetchStatus.COMPLETE, Origin.SNAPSHOT, None,
+                         self.now, records=(snapshot,)),
+            kev if catalog_reload else replace(kev, kev={}),
+            IngestResult('epss', FetchStatus.COMPLETE, Origin.SCORES, None, self.now,
+                         epss={CVE: (.8, .99)}, epss_date=self.now.date())])
+        self.assertEqual(self.store.get_meta('baseline_complete'), '1')
+        self.assertEqual(self.store.get_meta('record_baseline:' + CVE), '1')
+        self.assertEqual(self.store.connection.execute('SELECT state FROM pairs').fetchone()[0],
+                         'not_affected')
+        failure = ValueError('injected evaluation fault')
+        delta = IngestResult('cvelist', FetchStatus.COMPLETE, Origin.DELTA, None, self.now,
+                             records=(record,))
+        if catalog_reload:
+            with patch('cornicen.applicability.resolve', side_effect=[failure, applicability.resolve(
+                    record, kev.kev[CVE], watch, self.aliases)]):
+                self.engine.run_cycle([delta, kev])
+            self.assertEqual(self.count('retry_queue'), 1)
+            self.assertEqual([n.reasons for n in self.sent if n.record_id == CVE], [('new match',)])
+        else:
+            with patch('cornicen.applicability.resolve', side_effect=failure):
+                self.engine.run_cycle([delta])
+                if dead_letter:
+                    for _ in range(4):
+                        self.engine.run_cycle([])
+            self.assertEqual(self.count('dead_letters' if dead_letter else 'retry_queue'), 1)
+            self.assert_snapshot_silent([CVE])
+        self.restart(watches=(watch,))
+        if dead_letter:
+            with patch('cornicen.__version__', '999.0'):
+                self.engine.run_cycle([])
+        elif not catalog_reload:
+            event = self.engine._event
+
+            def interrupt(*args, **kwargs):
+                result = event(*args, **kwargs)
+                if args[:3] == (watch.id, CVE, 'new match'):
+                    raise KeyboardInterrupt
+                return result
+
+            try:
+                with patch.object(self.engine, '_event', side_effect=interrupt):
+                    self.engine.run_cycle([])
+            except KeyboardInterrupt:
+                self.assertEqual(self.count('retry_queue'), 1)
+                self.assert_snapshot_silent([CVE])
+                self.restart(watches=(watch,))
+                self.engine.run_cycle([])
+            else:
+                self.fail('retry never wrote the new-match event')
+        else:
+            self.engine.run_cycle([])
+        self.engine.run_cycle([kev] if catalog_reload else [])
+        self.assertEqual(self.count('retry_queue') + self.count('dead_letters'), 0)
+        self.assertEqual(self.store.connection.execute('SELECT state FROM pairs').fetchone()[0],
+                         'affected')
+        self.assertEqual([n.reasons for n in self.sent if n.record_id == CVE], [('new match',)])
+
+    def test_snapshot_update_retry_alerts_after_restart(self):
+        self.retry_snapshot_update()
+
+    def test_snapshot_update_dead_letter_alerts_on_version_change(self):
+        self.retry_snapshot_update(dead_letter=True)
+
+    def test_snapshot_update_fault_with_same_cycle_catalog_reload_alerts_once(self):
+        self.retry_snapshot_update(catalog_reload=True)
+
+    def test_first_catalog_kev_only_match_by_watch_edit_stays_silent(self):
+        self.reset_bootstrap()
+        kev = IngestResult('kev', FetchStatus.COMPLETE, Origin.CATALOG, None, self.now, kev={})
+        self.engine.run_cycle([kev])
+        self.engine.run_cycle([replace(kev, kev={CVE: {'cveID': CVE,
+            'vendorProject': 'acme-labs', 'product': 'widget-next',
+            'dateAdded': '2026-11-03', 'dueDate': '2026-11-24'}})])
+        self.engine.run_cycle([IngestResult('cvelist', FetchStatus.COMPLETE, Origin.SNAPSHOT,
+                                            None, self.now, records=()),
+                               IngestResult('epss', FetchStatus.COMPLETE, Origin.SCORES,
+                                            None, self.now, epss={CVE: (.1, .9)},
+                                            epss_date=self.now.date())])
+        self.assertEqual(self.store.get_meta('baseline_complete'), '1')
+        self.assertEqual(self.store.get_meta('kev_baseline:' + CVE), '1')
+        self.assertEqual(self.count('records'), 0)
+        self.assertEqual(self.count('pairs'), 0)
+        self.engine.reload_watches((replace(self.watch, match=(('acme-labs', 'widget-next'),)),))
+        self.engine.run_cycle([])
+        self.assertEqual(self.count('pairs'), 1)
+        self.assert_snapshot_silent([CVE])
 
     def test_bootstrap_alias_rematch_of_first_kev_delta_alerts_as_new_match(self):
         record = self.reset_bootstrap()

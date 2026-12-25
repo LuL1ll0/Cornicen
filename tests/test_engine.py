@@ -13,6 +13,7 @@ from cornicen.model import FetchStatus, IngestResult, Notification, Origin
 from cornicen.render import render
 from cornicen.store import Store
 from cornicen.watchlist import load_watchlist_text
+from tests import test_f3a as advisory_fixtures
 from tests.replay.harness import FakeClock, RecordingNotifier, load_timeline, as_ingest
 from tests.source_helpers import expected_projection
 
@@ -104,6 +105,39 @@ class EngineTests(unittest.TestCase):
         self.engine.run_cycle([])
         self.assertEqual(self.notifier.delivered[0]['reasons'], ['new match'])
         self.assertEqual(self.store.connection.execute('SELECT baseline FROM pairs').fetchone()[0], 0)
+
+    def test_catalog_reload_historical_match_reasons_by_route(self):
+        for vendor_route in (False, True):
+            for status, listed_first, reasons in (
+                    ('affected', True, []),
+                    ('affected', False, [['KEV added']]),
+                    ('unknown', False, [['new match', 'KEV added']])):
+                with self.subTest(vendor_route=vendor_route, status=status, listed_first=listed_first):
+                    f = advisory_fixtures.F3aTests()
+                    self.addCleanup(f.doCleanups)
+                    f.setUp()
+                    cve = advisory_fixtures.A
+                    if vendor_route:
+                        vendor_status = 'known_affected' if status == 'affected' else 'under_investigation'
+                        f.put(advisory_fixtures.advisory(vendor_status), baseline=True)
+                    record = f.cna(status)
+                    snapshot = IngestResult('cvelist', FetchStatus.COMPLETE, Origin.SNAPSHOT,
+                                            None, f.clock(), records=(record,))
+                    catalog = IngestResult('kev', FetchStatus.COMPLETE, Origin.CATALOG, None, f.clock(),
+                        kev={cve: {'cveID': cve, 'vendorProject': 'examplecorp', 'product': 'widget',
+                                   'dateAdded': '2099-01-01', 'dueDate': '2099-01-20'}})
+                    scores = IngestResult('epss', FetchStatus.COMPLETE, Origin.SCORES, None, f.clock(),
+                                          epss={cve: (.1, .8)}, epss_date=f.clock().date())
+                    f.engine.run_cycle([snapshot, catalog if listed_first else replace(catalog, kev={}),
+                                        scores])
+                    self.assertEqual(f.store.get_meta('baseline_complete'), '1')
+                    self.assertEqual(f.engine.route(cve, f.watch), 'advisory' if vendor_route else 'v1')
+                    self.assertEqual((f.pair()['state'], f.pair()['baseline']), (status, 1))
+                    self.assertEqual([n for n in f.engine.notifier.delivered if n['record'] == cve], [])
+                    f.engine.run_cycle([catalog])
+                    f.engine.run_cycle([catalog])
+                    self.assertEqual([n['reasons'] for n in f.engine.notifier.delivered
+                                      if n['record'] == cve], reasons)
 
     def test_delta_before_baseline_completion_is_new(self):
         self.engine.run_cycle([self.baseline[0]])
