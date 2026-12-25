@@ -10,8 +10,8 @@ containers permit independent, idempotent record commits: a bad member is
 quarantined and holds the completeness cursor without discarding valid members.
 Accepted manifests and their cursor advance atomically. Initial enumeration
 pins source-local baseline membership; it does not suppress another source's
-new evidence. Rebaseline preserves events and pending alerts, acknowledges
-existing gaps, and cannot erase historical loss.
+new evidence. Rebaseline preserves events, pending alerts and historical loss,
+and acknowledges coverage gaps only in the commit that advances the cursor.
 
 Evidence carries product, release and platform scope. Same-scope authoritative
 CNA verdicts decide; conflicting adapter evidence aggregates conservatively.
@@ -156,8 +156,9 @@ poll commits the verdict and any notice together with confirmation.
 
 A withdrawn record may also list a source repository with no package. That entry is
 ignored. An active record with one is refused and its earlier evidence stays. The archive streams through an on-disk merge index. A missing member never
-implies withdrawal. `cornicen adapter rebaseline debian` acknowledges missing
-coverage. An explicit withdrawal retracts that source record's evidence.
+implies withdrawal. `cornicen adapter rebaseline debian` can acknowledge absent
+members even while coverage is blocked. An explicit withdrawal retracts that
+source record's evidence.
 
 Use separate upstream and Debian package watches with separate IDs. Keep
 `osv` off the upstream watch because a Debian fix could silence its match.

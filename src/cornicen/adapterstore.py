@@ -29,6 +29,7 @@ from cornicen.diagnostics import FixedDiagnostic
 _INTERNAL_REASONS = frozenset(('PARTIAL', 'FAILED', '304 without cached body',
     'unreadable staged container', 'container digest mismatch', 'unenumerated'))
 _INVALID_RETENTION = FixedDiagnostic('invalid retention summary')
+_REBASELINE_BLOCKED = FixedDiagnostic('cannot rebaseline without complete coverage')
 _DEBIAN_UNCONFIRMED = 'debian:unconfirmed'
 _DEBIAN_UNCONFIRMED_DETAIL = 'result not confirmed'
 
@@ -228,7 +229,8 @@ class AdapterStore:
             with self.store.transaction():
                 self.store.set_meta(key, canonical(remaining))
 
-    def _acknowledge_absent(self, source):
+    def _acknowledge_absent(self, source, *, staged_only=False):
+        changed = False
         for resource in sorted(self.required_resources(source)):
             key = f'ack_absent:{source}:{resource}'
             acknowledged = set(json.loads(self.store.get_meta(key) or '[]'))
@@ -237,12 +239,17 @@ class AdapterStore:
             if staged:
                 with Path(staged[0]).open('rb') as stream:
                     present = {self._key(v.decode_json(line), False)[0] for line in stream}
+            elif staged_only:
+                continue
             else:
                 present = {r[0] for r in self.db.execute('SELECT source_id FROM manifest_members WHERE source=? AND resource=?',
                                                        (source,resource))}
-            acknowledged.update(self.known_members(source,resource) - present)
+            absent = self.known_members(source,resource) - present
+            changed |= bool(absent)
+            acknowledged.update(absent)
             acknowledged.difference_update(present)
             self.store.set_meta(key, canonical(sorted(acknowledged)))
+        return changed
 
     def required_resources(self, source):
         """Read the reconciled required logical keys, or None for shared sources."""
@@ -649,13 +656,14 @@ class AdapterStore:
         self.db.execute(query,params)
 
     def _advance_cursor(self,source,tick):
+        """Write the cursor if every required part is accepted; say whether it was written."""
         required = self.required_resources(source)
         if required is not None:
             if not self._independent_completeness(source,tick):
-                return
+                return False
             if any(not self.db.execute("SELECT 1 FROM manifests WHERE source=? AND resource=? AND digest!=''",
                                        (source,r)).fetchone() for r in required):
-                return
+                return False
         checksum=sha256(b'[')
         first=True
         required_json = None if required is None else canonical(sorted(required))
@@ -669,6 +677,7 @@ class AdapterStore:
         checksum.update(b']')
         self.db.execute('UPDATE adapter_state SET cursor_tick=?,cursor_digest=? WHERE source=?',
                         (tick,checksum.hexdigest(),source))
+        return True
 
     def _accept_batch(self,source,tick,candidates,*,rebaseline=False):
         """Accept every required resource and the source cursor in one transaction."""
@@ -691,14 +700,18 @@ class AdapterStore:
             self.db.execute('ATTACH DATABASE ? AS adapter_batch',(str(batch_path),))
             try:
                 with self.store.transaction():
-                    if rebaseline:
-                        self._acknowledge_rebaseline(source,tick)
+                    if rebaseline and self._independent(source):
+                        self._acknowledge_absent(source)
                     for resource,path,index_path in candidates:
                         self._write_manifest(source,resource,digests[resource],tick,'adapter_batch.members')
                         self._write_retention(source, self._staged_flags(source, resource).get('retention')
                                               if source == 'synology' else None)
                         self.db.execute('DELETE FROM adapter_retries WHERE source=? AND resource=?',(source,resource))
-                    self._advance_cursor(source,tick)
+                    advanced=self._advance_cursor(source,tick)
+                    if rebaseline:
+                        if not advanced:
+                            raise ValueError(_REBASELINE_BLOCKED)
+                        self._acknowledge_rebaseline(source,tick)
                     self._complete_baseline(source,tick)
                     for resource,path,index_path in candidates:
                         self._delete_stage_row(source, resource)
@@ -854,8 +867,6 @@ class AdapterStore:
         return ('unhealthy (permanent gap)' if self.db.execute('SELECT 1 FROM gap_ledger WHERE source=?',(source,)).fetchone() else 'healthy')
 
     def _acknowledge_rebaseline(self,source,tick):
-        if self._independent(source):
-            self._acknowledge_absent(source)
         self.db.execute("DELETE FROM baseline_members WHERE source=? AND source_id GLOB '@invalid:*'",(source,))
         self.db.execute("UPDATE adapter_state SET baseline_members='[]' WHERE source=?",(source,))
         self.db.execute('UPDATE gap_ledger SET acknowledged_at=? WHERE source=? AND acknowledged_at IS NULL',(tick,source))
@@ -874,14 +885,27 @@ class AdapterStore:
                 if state!='COMPLETE':
                     raise ValueError('cannot rebaseline invalid members')
             if candidates:
-                self._accept_batch(source,tick,candidates,rebaseline=True)
-            else:
-                if not self.db.execute('SELECT 1 FROM manifests WHERE source=? AND digest!=\'\'',(source,)).fetchone():
-                    raise ValueError('adapter has no accepted enumeration')
-                with self.store.transaction():
+                try:
+                    self._accept_batch(source,tick,candidates,rebaseline=True)
+                    return 'complete'
+                except ValueError as error:
+                    if not error.args or error.args[0] is not _REBASELINE_BLOCKED:
+                        raise
+            elif not self.db.execute('SELECT 1 FROM manifests WHERE source=? AND digest!=\'\'',(source,)).fetchone():
+                raise ValueError('adapter has no accepted enumeration')
+            with self.store.transaction():
+                if candidates:
+                    # Batch acceptance rolled back. A source with several required
+                    # parts can still acknowledge absent members in the validated stages.
+                    if self._independent(source) and self._acknowledge_absent(source,staged_only=True):
+                        return 'absence'
+                elif self._advance_cursor(source,tick):
+                    if self._independent(source):
+                        self._acknowledge_absent(source)
                     self._acknowledge_rebaseline(source,tick)
-                    self._advance_cursor(source,tick)
                     self._complete_baseline(source,tick)
+                    return 'complete'
+                raise ValueError(_REBASELINE_BLOCKED)
         finally:
             for resource,path,index_path in candidates:
                 index_path.unlink(missing_ok=True)

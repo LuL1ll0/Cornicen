@@ -101,8 +101,11 @@ Delivery retries after 1, 2, 4, 8, 16, 32, then 60 minutes, capped at one hour.
 Container health fails for unhealthy sources or delivery overdue by more than
 `overdue_minutes` (60 by default). A quiet outbox is healthy.
 
-For a local dry run set `notifier = "file"`; notifications append as JSONL to
-`notification_path` (default `/data/notifications.jsonl`). This file contains alert
+For a local dry run set `notifier = "file"`. At `notification_path` (default
+`/data/notifications.jsonl`), each delivery removes any torn tail before appending
+a complete JSONL line and acknowledges it after syncing the file and its
+parent directory, including on retries. A folder that cannot be opened or synced
+at all is skipped, so the same alert is not written again on every retry. This file contains alert
 data and belongs in private storage. No ntfy requests are made in file mode.
 
 ## What the first run costs
