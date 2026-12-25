@@ -151,6 +151,23 @@ class ReloadTests(unittest.TestCase):
         return [call.args[0].watch_id for call in self.notifier.send.call_args_list
                 if call.args[0].record_id == CVE and call.args[0].reasons == ('new match',)]
 
+    def test_partial_edit_preserves_retry_and_delivers_independently(self):
+        first, second, fail_first = self.rematch_fixture(failures=2)
+        self.assertEqual(self.outstanding(), (1, 0))
+        pending = tuple(self.row('SELECT * FROM retry_queue'))
+        with patch.object(applicability, 'resolve', side_effect=fail_first):
+            self.engine.reload_watches((first, second))
+            row = self.row('SELECT * FROM retry_queue')
+            self.assertIsNotNone(row, 'partial edit erased the retry')
+            self.assertEqual(tuple(row), pending)
+            self.engine.run_cycle([])
+        self.assertEqual(self.row('SELECT attempts FROM retry_queue')[0], 3)
+        self.assertEqual(self.state(), 'unhealthy')
+        self.assertEqual(self.rematch_alerts(), ['second'])
+        self.engine.run_cycle([])
+        self.assertEqual(self.outstanding(), (0, 0))
+        self.assertEqual(self.rematch_alerts(), ['second', first.id])
+
     def test_aborted_partial_edit_leaves_queue_for_full_retry(self):
         first, second, _ = self.rematch_fixture(failures=2)
         pending = tuple(self.row('SELECT * FROM retry_queue'))

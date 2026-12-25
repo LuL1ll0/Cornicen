@@ -95,6 +95,14 @@ class StoreTests(unittest.TestCase):
                 finally:
                     store.connection.close()
 
+    def test_retention_at_current_ordinal_keeps_oldest_record(self):
+        now = datetime(2026, 11, 3, 7, tzinfo=timezone.utc)
+        db = self.store.connection
+        db.execute('INSERT INTO records VALUES (?,?,?)',
+                   ('oldest', '{}', '0001-01-01T00:00:00+00:00'))
+        self.store.prune_records(now, now.toordinal())
+        self.assertEqual([row[0] for row in db.execute('SELECT id FROM records')], ['oldest'])
+
     def test_retention_prunes_strictly_before_valid_cutoff(self):
         now = datetime(2026, 11, 3, 7, tzinfo=timezone.utc)
         for days in (365, now.toordinal() - 1):
