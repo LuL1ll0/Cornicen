@@ -275,7 +275,9 @@ views are unchanged. See [privacy](privacy.md#command-failure-diagnostics).
 `cornicen adapter rebaseline NAME` re-enumerates the adapter's cached resources
 and staged work. It advances the current completeness cursor only after a
 complete result. Success acknowledges existing gap rows without deleting them;
-historical completeness continues to report the permanent gap. Existing event
+historical completeness continues to report the permanent gap. While coverage is
+incomplete, a source with several required parts can still accept missing members
+from staged work: it then prints `Coverage unchanged` and acknowledges no gap. Existing event
 keys and pending notifications are preserved. Failure exits 1 and does not
 acknowledge the gap. No adapter is effective in v0.5.0; this local maintenance
 command does not enable one or fetch new resources.

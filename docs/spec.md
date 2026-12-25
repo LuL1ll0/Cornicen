@@ -279,8 +279,8 @@ Title, CNA short name and ADP CVSS remain part of the stored contract.
 At `run` startup, `Store.migrate()` projects existing text and compressed
 records in transactions of at most 128 rows, decoding one record at a time.
 Each batch commits its ID cursor; interrupted migration resumes from that cursor.
-A version marker avoids rescanning on subsequent starts. Record IDs, ingestion
-times, pairs, events, outbox and retry/dead-letter state are preserved.
+A version marker avoids rescanning on subsequent starts. Startup migration
+leaves every row in a current database unchanged, including outbox due times.
 Freed SQLite pages are reusable; migration does not vacuum the database, so an
 existing file may retain its previous physical size.
 

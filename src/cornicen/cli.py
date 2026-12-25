@@ -889,8 +889,10 @@ def _command(args, *, config=None):
             if args.name not in REGISTRY:
                 raise ValueError('unknown adapter')
             store.migrate()
-            AdapterStore(store, Path(config.db_path).parent).rebaseline(args.name, now().isoformat().replace('+00:00', 'Z'))
-            print('Adapter rebaselined; permanent gap history retained')
+            result = AdapterStore(store, Path(config.db_path).parent).rebaseline(
+                args.name, now().isoformat().replace('+00:00', 'Z'))
+            print({'complete': 'Adapter rebaselined. Permanent gap history retained',
+                   'absence': 'Missing members accepted. Coverage unchanged'}[result])
             return 0
         if args.command == 'healthcheck':
             healthy = container_healthy(store, now(), config)

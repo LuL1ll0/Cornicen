@@ -223,7 +223,8 @@ class Store:
             if 'alias_map_version' not in columns:
                 self.connection.execute('ALTER TABLE pairs ADD COLUMN alias_map_version TEXT')
             columns = {row['name'] for row in self.connection.execute('PRAGMA table_info(outbox)')}
-            if 'enqueued_at' not in columns:
+            enqueue_upgrade = 'enqueued_at' not in columns
+            if enqueue_upgrade:
                 self.connection.execute('ALTER TABLE outbox ADD COLUMN enqueued_at TEXT')
             if 'dirty' not in columns:
                 self.connection.execute('ALTER TABLE outbox ADD COLUMN dirty INTEGER NOT NULL DEFAULT 1')
@@ -231,7 +232,8 @@ class Store:
                 outbox_id INTEGER NOT NULL REFERENCES outbox(id) ON DELETE CASCADE,
                 reason TEXT NOT NULL, key TEXT NOT NULL, legacy INTEGER NOT NULL,
                 PRIMARY KEY(outbox_id,reason,key,legacy)) WITHOUT ROWID''')
-            if self.get_meta('outbox_event_keys_version') != '1':
+            event_keys_upgrade = self.get_meta('outbox_event_keys_version') != '1'
+            if event_keys_upgrade:
                 # The old ledger cannot distinguish queued, delivered and detached keys.
                 self.connection.execute("""INSERT OR IGNORE INTO outbox_event_keys
                     SELECT outbox.id, reason.value, '', 1 FROM outbox,json_each(reasons_json) reason
@@ -240,10 +242,11 @@ class Store:
             self.connection.execute('''CREATE INDEX IF NOT EXISTS outbox_ready
                 ON outbox(max(due_at,coalesce(next_attempt_at,due_at))) WHERE sent_at IS NULL''')
             self.connection.execute('CREATE INDEX IF NOT EXISTS outbox_dirty ON outbox(id) WHERE sent_at IS NULL AND dirty=1')
-            self.connection.execute("""UPDATE outbox SET enqueued_at=coalesce(
-                (SELECT min(created_at) FROM events WHERE watch_id || '|' || record_id=outbox.pair_key),
-                due_at) WHERE enqueued_at IS NULL""")
-            self.connection.execute("UPDATE outbox SET due_at=min(due_at,enqueued_at) WHERE urgency='urgent'")
+            if enqueue_upgrade or event_keys_upgrade:
+                self.connection.execute("""UPDATE outbox SET enqueued_at=coalesce(
+                    (SELECT min(created_at) FROM events WHERE watch_id || '|' || record_id=outbox.pair_key),
+                    due_at) WHERE enqueued_at IS NULL""")
+                self.connection.execute("UPDATE outbox SET due_at=min(due_at,enqueued_at) WHERE urgency='urgent'")
             for table in ('retry_queue', 'dead_letters'):
                 columns = {row['name'] for row in self.connection.execute(f'PRAGMA table_info({table})')}
                 legacy = []
@@ -311,6 +314,8 @@ class Store:
                 'affected_latches(watch_id TEXT, record_id TEXT, episode INTEGER, latched INTEGER NOT NULL DEFAULT 0 CHECK(latched IN (0,1)), PRIMARY KEY(watch_id,record_id,episode))',
             )
             shell_columns = [row[1] for row in self.connection.execute('PRAGMA table_info(advisory_shells)')]
+            support_upgrade = not self.connection.execute(
+                'SELECT name FROM sqlite_master WHERE name = ?', ('advisory_support',)).fetchone()
             if shell_columns == ['identity']:
                 # Unreleased schema: ownership cannot be recovered safely.
                 self.connection.execute('DROP TABLE advisory_shells')
@@ -319,7 +324,8 @@ class Store:
             for table in ('advisory_evidence', 'advisory_shells', 'advisory_support'):
                 self.connection.execute(f'CREATE INDEX IF NOT EXISTS {table}_identity ON {table}(identity)')
             self.connection.execute('CREATE INDEX IF NOT EXISTS advisory_evidence_record ON advisory_evidence(source, source_id)')
-            self.connection.execute('INSERT OR IGNORE INTO advisory_support SELECT DISTINCT source,source_id,identity FROM advisory_evidence')
+            if support_upgrade:
+                self.connection.execute('INSERT OR IGNORE INTO advisory_support SELECT DISTINCT source,source_id,identity FROM advisory_evidence')
             self.connection.execute('CREATE INDEX IF NOT EXISTS manifest_members_cursor ON manifest_members(source,source_id,digest)')
             # A bulk export looks these up once per record; a scan makes its first load quadratic.
             self.connection.execute('CREATE INDEX IF NOT EXISTS identity_redirects_new ON identity_redirects(new_id, old_id)')
@@ -334,10 +340,11 @@ class Store:
             self.connection.execute("UPDATE manifests SET members='[]' WHERE members!='[]'")
             self.connection.execute("""INSERT OR IGNORE INTO baseline_members
                 SELECT source,b.value FROM adapter_state,json_each(baseline_members) b
-                WHERE b.value NOT GLOB '@invalid:*'""")
-            self.connection.execute("UPDATE adapter_state SET baseline_members='[]' WHERE baseline_members IS NOT NULL")
-            self.set_meta('adapter_schema_version', '1')
-            self.set_meta('schema_version', '1')
+                WHERE baseline_members != '[]' AND b.value NOT GLOB '@invalid:*'""")
+            self.connection.execute("UPDATE adapter_state SET baseline_members='[]' WHERE baseline_members != '[]'")
+            for key in ('adapter_schema_version', 'schema_version'):
+                if self.get_meta(key) != '1':
+                    self.set_meta(key, '1')
         self._migrate_record_projection()
 
     def _migrate_record_projection(self):
